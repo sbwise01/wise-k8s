@@ -7,8 +7,8 @@ kind: Kustomization
 # Chart: oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set:0.15.1
 # Chart digest at vendor time:
 #   sha256:2ae7e43db61047aa3c4182e73c8f58ace35e796fa07d41b64fb3c39e81e1f365
-# Runner image (sbwise/github-runners-aws-terraform:0.1.0, linux/amd64):
-#   docker.io/sbwise/github-runners-aws-terraform@sha256:510aa3b228e5c16d10a0b95dd6291e9e95c67f52970776ba92aba89cdd5bba9c
+# Runner image (sbwise/github-runners-aws-terraform:0.2.0, linux/amd64):
+#   docker.io/sbwise/github-runners-aws-terraform@sha256:e5c5d0eab5507b178d39f8f35ef1af997f863254ae8b86d41713a201ae3b49e2
 # DinD sidecar (chart default docker:dind; pinned here):
 #   docker.io/library/docker@sha256:fbbc96e0af32cdc190aff92ba97a1281a115351a723afe21af78879cc55126b0
 #

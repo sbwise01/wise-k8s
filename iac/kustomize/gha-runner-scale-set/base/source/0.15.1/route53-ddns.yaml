@@ -142,7 +142,7 @@ metadata:
     actions.github.com/scale-set-name: arc-dind-route53-ddns
     actions.github.com/scale-set-namespace: arc-runners
   annotations:
-    actions.github.com/values-hash: d1054b06a37684331765655c797ffe4961dd684afc87189d7b2d62695ed4547
+    actions.github.com/values-hash: ed0c63ef86e3f5b77fa1ff18870bec21c18d066de400daa2efe9a50380f6093
     actions.github.com/cleanup-manager-role-binding: arc-dind-route53-ddns-gha-rs-manager
     actions.github.com/cleanup-manager-role-name: arc-dind-route53-ddns-gha-rs-manager
     actions.github.com/cleanup-no-permission-service-account-name: arc-dind-route53-ddns-gha-rs-no-permission
@@ -164,7 +164,7 @@ spec:
       initContainers:
       - name: init-dind-externals
         
-        image: docker.io/sbwise/github-runners-aws-terraform@sha256:510aa3b228e5c16d10a0b95dd6291e9e95c67f52970776ba92aba89cdd5bba9c
+        image: docker.io/sbwise/github-runners-aws-terraform@sha256:e5c5d0eab5507b178d39f8f35ef1af997f863254ae8b86d41713a201ae3b49e2
         command: ["cp"]
         args: ["-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
         volumeMounts:
@@ -176,7 +176,7 @@ spec:
         command: 
           - /home/runner/run.sh
         image: 
-          docker.io/sbwise/github-runners-aws-terraform@sha256:510aa3b228e5c16d10a0b95dd6291e9e95c67f52970776ba92aba89cdd5bba9c
+          docker.io/sbwise/github-runners-aws-terraform@sha256:e5c5d0eab5507b178d39f8f35ef1af997f863254ae8b86d41713a201ae3b49e2
         env:
           - name: DOCKER_HOST
             value: unix:///var/run/docker.sock
