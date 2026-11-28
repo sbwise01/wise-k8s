@@ -2,9 +2,9 @@
 
 Move `sbwise01` CI/CD off GitHub-hosted `ubuntu-latest` onto the wise-k8s Actions Runner Controller scale sets (README To Do **#2**). Controller, `wise-k8s-homelab-arc` secret, and smoke set `arc-tf-wise-k8s` are already live ([To Do #1](ARC_SCALE_SET_CONTROLLER_ROLLOUT.md), smoke run [46182570887](https://github.com/sbwise01/wise-k8s/actions/runs/46182570887)).
 
-**Status:** In progress. Plan merged; implementation PRs follow.
+**Status:** This PR completes the workflow migration (terraform jobs on `arc-tf-wise-k8s`; smoke workflow removed).
 
-**README:** [To Do #1](../README.md)
+**README:** [To Do list](../README.md)
 
 ---
 
@@ -48,7 +48,7 @@ One `AutoscalingRunnerSet` per GitHub repository (personal-account limit). Share
 
 | Repo | Shape | `runs-on` | Workflows |
 |------|-------|-----------|-----------|
-| `wise-k8s` | arc-tf (exists) | `arc-tf-wise-k8s` | `terraform-plan.yml`, `terraform-apply.yml`; then delete `arc-smoke.yml` |
+| `wise-k8s` | arc-tf (exists) | `arc-tf-wise-k8s` | `terraform-plan.yml`, `terraform-apply.yml` |
 | `wise-aws-terraform-bootstrap` | arc-tf | `arc-tf-wise-aws-terraform-bootstrap` | `terraform-plan.yml`, `terraform-apply.yml` |
 | `pms-docker` | arc-dind | `arc-dind-pms-docker` | `pr.yml`, `release.yml` **(first DinD)** |
 | `dockerhub-image-retention` | arc-dind | `arc-dind-dockerhub-image-retention` | `pr.yml`, `release.yml` |
@@ -76,9 +76,9 @@ Each row is merge → Flux reconcile (when wise-k8s) → cluster/CI check before
 | **5–8** | app repos | Switch `pr.yml` / `release.yml` `runs-on` (dockerhub-image-retention, route53-ddns, wise-home-index in parallel; **a-cruet last**) | Done — a-cruet release green; dockerhub-image-retention `1.0.1` CronJob green |
 | **9** | `wise-k8s` | Vendor `arc-dind-github-runners` | Done — listener Running |
 | **10** | `github-runners` | Switch `pr.yml` / `release.yml` to `arc-dind-github-runners` | Done — `0.1.1` released on that set |
-| **12 (this)** | `wise-k8s` | Vendor `arc-tf-wise-aws-terraform-bootstrap` | Listener Running |
-| **13** | `wise-aws-terraform-bootstrap` | Switch both terraform workflows to `arc-tf-wise-aws-terraform-bootstrap` | Next plan/apply job uses the cluster set |
-| **14** | `wise-k8s` | Switch terraform workflows to `arc-tf-wise-k8s`; **delete** `.github/workflows/arc-smoke.yml` | Next terraform PR uses cluster runners; smoke workflow gone |
+| **12** | `wise-k8s` | Vendor `arc-tf-wise-aws-terraform-bootstrap` | Done — listener Running |
+| **13** | `wise-aws-terraform-bootstrap` | Switch both terraform workflows to `arc-tf-wise-aws-terraform-bootstrap` | Done — Plan/Apply on that set |
+| **14 (this)** | `wise-k8s` | Switch terraform workflows to `arc-tf-wise-k8s`; **delete** `.github/workflows/arc-smoke.yml` | Next terraform PR uses cluster runners; smoke workflow gone |
 
 Do not start PRs 2+ until this plan merges.
 

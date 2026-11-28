@@ -22,7 +22,7 @@ concurrency:
 jobs:
   apply:
     name: Apply
-    runs-on: ubuntu-latest
+    runs-on: arc-tf-wise-k8s
     defaults:
       run:
         working-directory: iac/terraform
