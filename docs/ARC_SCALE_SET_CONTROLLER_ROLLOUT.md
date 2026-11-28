@@ -2,9 +2,9 @@
 
 Install GitHub’s **[Actions Runner Controller](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/quickstart)** **scale-set controller** on wise-k8s so later work can move CI/CD off GitHub-hosted runners (README To Do **#2**).
 
-**Status:** Plan (this document). Implementation PRs follow after merge.
+**Status:** Complete. Smoke workflow [46182570887](https://github.com/sbwise01/wise-k8s/actions/runs/46182570887) ran on `arc-tf-wise-k8s`. Workflow migration is To Do **#2**: [`ARC_CLUSTER_RUNNERS_ROLLOUT.md`](ARC_CLUSTER_RUNNERS_ROLLOUT.md).
 
-**README:** [To Do #1](../README.md)
+**README:** [To Do list](../README.md)
 
 ---
 
@@ -33,7 +33,7 @@ Two Helm charts, two namespaces (GitHub’s split):
 | `gha-runner-scale-set-controller` | `arc-systems` | Operator + CRDs (`AutoscalingRunnerSet`, listener, ephemeral runner) |
 | `gha-runner-scale-set` | `arc-runners` | One install per GitHub repo URL (personal account cannot register account-wide runners) |
 
-**This To Do (#1)** ships the **controller** and a **single smoke-test scale set**. Migrating `pr.yml` / `release.yml` / terraform workflows is To Do **#2**.
+**This To Do (#1)** shipped the **controller** and a **single smoke-test scale set**. Migrating `pr.yml` / `release.yml` / terraform workflows is To Do **#2**.
 
 ---
 
