@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "iac/terraform/*.tf"
+      - ".github/workflows/**"
 
 permissions:
   id-token: write # required for AWS OIDC
