@@ -9,6 +9,7 @@ resources:
   - cloud-native-pg.yaml
   - external-dns.yaml
   - flask-hello-world.yaml
+  - gha-runner-scale-set-controller.yaml
   - keycloak-cnpg.yaml
   - keycloak-operator.yaml
   - keycloak.yaml
