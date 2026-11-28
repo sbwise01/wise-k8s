@@ -10,6 +10,7 @@ resources:
   - external-dns.yaml
   - flask-hello-world.yaml
   - gha-runner-scale-set-controller.yaml
+  - gha-runner-scale-set.yaml
   - keycloak-cnpg.yaml
   - keycloak-operator.yaml
   - keycloak.yaml

@@ -1,0 +1,21 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gha-runner-scale-set
+  namespace: flux-system
+spec:
+  # Each reconcile Decrypts every SOPS secret via KMS (alias/sops). Idle
+  # polling volume ≈ secrets × reconciles/month; free tier is 20k req/month.
+  # This Kustomization has 1 secret. Combined with acruet + keycloak (~8),
+  # 1h stays under the free-tier Decrypt budget. Git pushes still reconcile
+  # immediately; this only slows idle polls.
+  interval: 1h0s
+  path: ./iac/kustomize/gha-runner-scale-set/overlays
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  decryption:
+    provider: sops
+  dependsOn:
+    - name: gha-runner-scale-set-controller
