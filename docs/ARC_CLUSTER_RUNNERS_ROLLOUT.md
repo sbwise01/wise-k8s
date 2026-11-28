@@ -19,7 +19,7 @@ AutoscalingListener   (pod in arc-systems)
         │
         ▼
 EphemeralRunner       (pod in arc-runners, min 0)
-        ├── arc-tf     stock actions-runner, no Docker
+        ├── arc-tf     sbwise/github-runners-aws-terraform, no Docker
         └── arc-dind   same image + privileged DinD sidecar
 ```
 
@@ -31,7 +31,7 @@ One `AutoscalingRunnerSet` per GitHub repository (personal-account limit). Share
 
 | # | Decision | Choice |
 |---|----------|--------|
-| 1 | Shapes (from To Do #1) | **`arc-tf`:** no DinD. **`arc-dind`:** `containerMode.type: dind`. Stock `ghcr.io/actions/actions-runner` (same digest pin as the smoke set unless re-vendored). No custom toolchain image. |
+| 1 | Shapes (from To Do #1) | **`arc-tf`:** no DinD. **`arc-dind`:** `containerMode.type: dind`. Same runner image: `sbwise/github-runners-aws-terraform` (AWS CLI + Terraform; digest-pinned in scale-set values). DinD sidecar stays stock `docker:dind`. |
 | 2 | Scale-set names | `arc-tf-<repo>` or `arc-dind-<repo>` (repo name as on GitHub, hyphens kept). Examples: `arc-tf-wise-k8s` (exists), `arc-dind-pms-docker`, `arc-tf-wise-aws-terraform-bootstrap`. |
 | 3 | Expand / contract | **wise-k8s first:** vendor the scale set, wait for the listener Running. **Then** switch `runs-on` in that app repo. Never cut a workflow over to a label that is not registered yet. GitHub-hosted stays until the cluster job is green; then hosted is gone (no dual `runs-on` matrix). |
 | 4 | First DinD proof | **`pms-docker`**, not a-cruet. Lighter Docker build than Maven-in-Docker; a real upgrade is waiting (`plexinc/pms-docker:1.43.5.11079-b3b13e506`). |
@@ -40,7 +40,7 @@ One `AutoscalingRunnerSet` per GitHub repository (personal-account limit). Share
 | 7 | Helper jobs | Switch **every** `runs-on` in the in-scope workflows, including `escape-bot-trigger`. Do not leave a hosted job in the same workflow. |
 | 8 | Limits | Each new set: `minRunners: 0`, `maxRunners: 1` until node headroom is observed. DinD is privileged. Avoid overlapping a-cruet Maven builds with other DinD jobs until measured. |
 | 9 | Auth / OIDC | Same `arc-github-app` secret. AWS OIDC (`dockerhub-role`, `terraform-role`) stays Actions-issued. `cache-from: type=gha` stays (GitHub cache API, not runner-local). |
-| 10 | Out of scope | Custom runner images; org-wide runners; `public_github/` clones; changing Flux image-automation (CD still follows `sbwise/pms-docker:<VERSION>`). |
+| 10 | Out of scope | Org-wide runners; `public_github/` clones; changing Flux image-automation (CD still follows `sbwise/pms-docker:<VERSION>`). Custom runner images are in `sbwise01/github-runners`. |
 
 ---
 
