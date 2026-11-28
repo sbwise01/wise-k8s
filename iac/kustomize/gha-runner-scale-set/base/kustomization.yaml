@@ -29,6 +29,10 @@ resources:
   - secrets/arc-github-app.yaml
   - source/0.15.1/scale-set.yaml
   - source/0.15.1/pms-docker.yaml
+  - source/0.15.1/dockerhub-image-retention.yaml
+  - source/0.15.1/route53-ddns.yaml
+  - source/0.15.1/wise-home-index.yaml
+  - source/0.15.1/a-cruet.yaml
 
 images:
   - name: docker
