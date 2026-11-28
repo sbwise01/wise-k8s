@@ -34,6 +34,7 @@ resources:
   - source/0.15.1/wise-home-index.yaml
   - source/0.15.1/a-cruet.yaml
   - source/0.15.1/github-runners.yaml
+  - source/0.15.1/wise-aws-terraform-bootstrap.yaml
 
 images:
   - name: docker

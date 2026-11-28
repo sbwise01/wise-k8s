@@ -55,7 +55,7 @@ One `AutoscalingRunnerSet` per GitHub repository (personal-account limit). Share
 | `route53-ddns` | arc-dind | `arc-dind-route53-ddns` | `pr.yml`, `release.yml` |
 | `wise-home-index` | arc-dind | `arc-dind-wise-home-index` | `pr.yml`, `release.yml` |
 | `a-cruet` | arc-dind | `arc-dind-a-cruet` | `pr.yml`, `release.yml` (heaviest; last among image repos) |
-| `github-runners` | arc-dind | `arc-dind-github-runners` | `pr.yml`, `release.yml` (builds the custom runner image; first release stayed on `ubuntu-latest`) |
+| `github-runners` | arc-dind | `arc-dind-github-runners` | `pr.yml`, `release.yml` |
 
 All new sets: `githubConfigUrl: https://github.com/sbwise01/<repo>`, `githubConfigSecret: arc-github-app`, namespace `arc-runners`, `controllerServiceAccount` `arc-systems` / `arc-gha-rs-controller`.
 
@@ -73,10 +73,10 @@ Each row is merge → Flux reconcile (when wise-k8s) → cluster/CI check before
 | **2** | `wise-k8s` | Vendor `arc-dind-pms-docker` (chart 0.15.1, DinD, min 0 / max 1) | Done — listener Running |
 | **3** | `pms-docker` | `runs-on: arc-dind-pms-docker`; Plex `FROM` bump | Done — `2.3.1` on Hub; Flux rolled Plex |
 | **4 (this)** | `wise-k8s` | Vendor remaining DinD image-builder sets: `arc-dind-dockerhub-image-retention`, `arc-dind-route53-ddns`, `arc-dind-wise-home-index`, `arc-dind-a-cruet` (same chart/image/DinD, min 0 / max 1) | All four listeners Running in `arc-systems` |
-| **5–8** | app repos | Switch `pr.yml` / `release.yml` `runs-on` (dockerhub-image-retention, route53-ddns, wise-home-index in parallel; **a-cruet last**) | Next CI job uses that cluster set; do not overlap a-cruet Maven-in-DinD with other DinD jobs |
-| **9** | `wise-k8s` | Vendor `arc-dind-github-runners` | Listener Running |
-| **10** | `github-runners` | Switch `pr.yml` / `release.yml` to `arc-dind-github-runners` | Verify & bump builds the runner image on that set |
-| **12** | `wise-k8s` | Vendor `arc-tf-wise-aws-terraform-bootstrap` | Listener Running |
+| **5–8** | app repos | Switch `pr.yml` / `release.yml` `runs-on` (dockerhub-image-retention, route53-ddns, wise-home-index in parallel; **a-cruet last**) | Done — a-cruet release green; dockerhub-image-retention `1.0.1` CronJob green |
+| **9** | `wise-k8s` | Vendor `arc-dind-github-runners` | Done — listener Running |
+| **10** | `github-runners` | Switch `pr.yml` / `release.yml` to `arc-dind-github-runners` | Done — `0.1.1` released on that set |
+| **12 (this)** | `wise-k8s` | Vendor `arc-tf-wise-aws-terraform-bootstrap` | Listener Running |
 | **13** | `wise-aws-terraform-bootstrap` | Switch both terraform workflows to `arc-tf-wise-aws-terraform-bootstrap` | Next plan/apply job uses the cluster set |
 | **14** | `wise-k8s` | Switch terraform workflows to `arc-tf-wise-k8s`; **delete** `.github/workflows/arc-smoke.yml` | Next terraform PR uses cluster runners; smoke workflow gone |
 
