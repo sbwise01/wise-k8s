@@ -1,0 +1,16 @@
+# Helm values used to vendor source/0.15.1/github-runners.yaml (arc-dind).
+githubConfigUrl: https://github.com/sbwise01/github-runners
+githubConfigSecret: arc-github-app
+minRunners: 0
+maxRunners: 1
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-gha-rs-controller
+containerMode:
+  type: dind
+template:
+  spec:
+    containers:
+      - name: runner
+        image: docker.io/sbwise/github-runners-aws-terraform@sha256:510aa3b228e5c16d10a0b95dd6291e9e95c67f52970776ba92aba89cdd5bba9c
+        command: ["/home/runner/run.sh"]
