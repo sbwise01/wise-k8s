@@ -45,8 +45,8 @@ Two Helm charts, two namespaces (GitHub’s split):
 | 2 | Chart pin | `gha-runner-scale-set-controller` and `gha-runner-scale-set` **0.15.1** (`oci://ghcr.io/actions/actions-runner-controller-charts/…`). Record chart digest in the versioned `kustomization.yaml` comment. |
 | 3 | Namespaces | Controller: **`arc-systems`**. Runners / listeners: **`arc-runners`**. Do not colocate. |
 | 4 | GitHub scope | Personal account `sbwise01`. `githubConfigUrl` is **per repository** (`https://github.com/sbwise01/<repo>`). There is no user-level runner URL. |
-| 5 | Auth for scale sets | Dedicated GitHub App **`homelab-arc`**, **not** `homelab-cursor`. Repo permissions: **Administration** read/write (required at repository scope), **Metadata** read. Install on **All repositories**. No org “Self-hosted runners” permission (user account). Secret via **SOPS** + Flux `decryption.provider: sops` (`alias/sops`). |
-| 6 | Do not reuse `homelab-cursor` | That app is the coding-agent identity (contents / PRs). ARC needs Administration to register runners. Keep the two apps separate. |
+| 5 | Auth for scale sets | Dedicated GitHub App **`wise-k8s-homelab-arc`**, **not** `wise-k8s-homelab-cursor`. Repo permissions: **Administration** read/write (required at repository scope), **Metadata** read. Install on **All repositories**. No org “Self-hosted runners” permission (user account). Secret via **SOPS** + Flux `decryption.provider: sops` (`alias/sops`). |
+| 6 | Do not reuse `wise-k8s-homelab-cursor` | That app is the coding-agent identity (contents / PRs). ARC needs Administration to register runners. Keep the two apps separate. |
 | 7 | Controller vs scale set | Controller needs **no** GitHub credential. The listener in each scale set does. |
 | 8 | Runner image | Stock **`ghcr.io/actions/actions-runner`**, whatever tag the **0.15.1** chart ships (pin it in vendor comments). No custom image with Maven/Go/Terraform baked in. Jobs keep using `docker build`, `hashicorp/setup-terraform`, and AWS OIDC the same as on `ubuntu-latest`. |
 | 9 | Two scale-set shapes | Same image, different `containerMode`. **`arc-tf`:** no DinD — terraform plan/apply (`wise-k8s`, `wise-aws-terraform-bootstrap`). **`arc-dind`:** `containerMode.type: dind` — image CI/CD (`a-cruet`, `wise-home-index`, `route53-ddns`, `pms-docker`, `dockerhub-image-retention`). Do not put terraform jobs on DinD (privileged RAM for no gain). |
@@ -71,7 +71,7 @@ Two Helm charts, two namespaces (GitHub’s split):
 |----|------|------|-------------------|
 | **1 (this)** | `wise-k8s` | This plan + README pointer | Docs only |
 | **2** | `wise-k8s` | Vendor controller **0.15.1** into `iac/kustomize/gha-runner-scale-set-controller/base/0.15.1/`, overlay, Flux `Kustomization` `gha-runner-scale-set-controller` | `kubectl -n arc-systems get deploy,crd` — controller Running; CRDs `autoscalingrunnersets.actions.github.com` (and siblings) Established |
-| **3** | *(Brad, not git)* | Create GitHub App `homelab-arc`, generate PEM, install All repositories | App id + installation id noted |
+| **3** | *(Brad, not git)* | Create GitHub App `wise-k8s-homelab-arc`, generate PEM, install All repositories | App id + installation id noted |
 | **4** | `wise-k8s` | SOPS secret `arc-github-app` in `arc-runners` (`github_app_id`, `github_app_installation_id`, `github_app_private_key`); Flux decryption on the scale-set Kustomization | Secret exists in-cluster after reconcile (data keys present, not empty) |
 | **5** | `wise-k8s` | Vendor `gha-runner-scale-set` smoke install for `https://github.com/sbwise01/wise-k8s`, **`arc-tf` shape (no DinD)**, name `arc-tf-wise-k8s`, min 0 / max 1; dispatch-only workflow `.github/workflows/arc-smoke.yml` with `runs-on: arc-tf-wise-k8s` | Listener pod in `arc-runners`; dispatch smoke workflow; ephemeral runner pod appears then goes away; workflow green |
 
@@ -100,7 +100,7 @@ Overlay points at `base/0.15.1`. Flux path `./iac/kustomize/gha-runner-scale-set
 
 Settings → Developer settings → GitHub Apps → New:
 
-- Name: `homelab-arc`
+- Name: `wise-k8s-homelab-arc`
 - Homepage: `https://github.com/actions/actions-runner-controller` (upstream docs) or `https://home.bradandmarsha.com/`
 - Webhook: inactive
 - Repository permissions: Administration **Read and write**, Metadata **Read**
