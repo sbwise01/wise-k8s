@@ -1,9 +1,22 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Scale-set installs land here in the next PR. This revision is namespace +
-# GitHub App secret only (wise-k8s-homelab-arc values filled). Rollout:
-# docs/ARC_SCALE_SET_CONTROLLER_ROLLOUT.md (phase 4).
+# Namespace + SOPS GitHub App secret + vendored gha-runner-scale-set 0.15.1
+# (arc-tf shape: no DinD). Rollout: docs/ARC_SCALE_SET_CONTROLLER_ROLLOUT.md
+# (phase 5).
+#
+# Chart: oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set:0.15.1
+# Chart digest at vendor time:
+#   sha256:2ae7e43db61047aa3c4182e73c8f58ace35e796fa07d41b64fb3c39e81e1f365
+# Runner image (chart default was :latest; pinned to index digest at vendor):
+#   ghcr.io/actions/actions-runner@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300
+#
+# Re-vendor / bump:
+#   helm template arc-tf-wise-k8s \
+#     oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set \
+#     --version <ver> --namespace arc-runners \
+#     -f base/source/<ver>/values.yaml \
+#     > base/source/<ver>/scale-set.yaml
 #
 # Edit the secret with:
 #   sops iac/kustomize/gha-runner-scale-set/base/secrets/arc-github-app.yaml
@@ -13,3 +26,4 @@ namespace: arc-runners
 resources:
   - namespace.yaml
   - secrets/arc-github-app.yaml
+  - source/0.15.1/scale-set.yaml
