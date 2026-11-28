@@ -1,6 +1,7 @@
-# No functional change; retrigger PR CI on the cluster ARC runner.
+# setup-terraform@v3 unpinned installs latest 1.x (currently 1.17.2).
+# "~> 1.15.0" is 1.15.x only; "~> 1.15" matches bootstrap.
 terraform {
-  required_version = "~> 1.15.0"
+  required_version = "~> 1.15"
 
   required_providers {
     aws = {
