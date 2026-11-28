@@ -142,7 +142,7 @@ metadata:
     actions.github.com/scale-set-name: arc-tf-wise-k8s
     actions.github.com/scale-set-namespace: arc-runners
   annotations:
-    actions.github.com/values-hash: 657b4e5e293f1d080a748b0c3793ae196bbe7fbd82ae969a543947334c195f9
+    actions.github.com/values-hash: b65afb4a45c3df59b6cfa81d044830d623aa3c3f36293a0b60eb1e7acca7030
     actions.github.com/cleanup-manager-role-binding: arc-tf-wise-k8s-gha-rs-manager
     actions.github.com/cleanup-manager-role-name: arc-tf-wise-k8s-gha-rs-manager
     actions.github.com/cleanup-no-permission-service-account-name: arc-tf-wise-k8s-gha-rs-no-permission
@@ -167,4 +167,4 @@ spec:
         command: 
           - /home/runner/run.sh
         image: 
-          docker.io/sbwise/github-runners-aws-terraform@sha256:510aa3b228e5c16d10a0b95dd6291e9e95c67f52970776ba92aba89cdd5bba9c
+          docker.io/sbwise/github-runners-aws-terraform@sha256:e5c5d0eab5507b178d39f8f35ef1af997f863254ae8b86d41713a201ae3b49e2
