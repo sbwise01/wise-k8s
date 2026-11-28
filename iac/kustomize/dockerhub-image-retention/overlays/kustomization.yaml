@@ -5,4 +5,4 @@ resources:
   - image-automation.yaml
 images:
   - name: sbwise/dockerhub-image-retention
-    newTag: 1.0.0 # {"$imagepolicy": "flux-system:dockerhub-image-retention:tag"}
+    newTag: 1.0.1 # {"$imagepolicy": "flux-system:dockerhub-image-retention:tag"}
