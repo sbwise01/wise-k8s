@@ -71,8 +71,8 @@ Each row is merge → Flux reconcile (when wise-k8s) → cluster/CI check before
 | **1 (this)** | `wise-k8s` | This plan; README drops completed To Do #1 | Docs only |
 | **2** | `wise-k8s` | Vendor `arc-dind-pms-docker` (chart 0.15.1, DinD, min 0 / max 1) | Done — listener Running |
 | **3** | `pms-docker` | `runs-on: arc-dind-pms-docker`; Plex `FROM` bump | Done — `2.3.1` on Hub; Flux rolled Plex |
-| **4 (this)** | `wise-k8s` | Vendor `arc-dind-dockerhub-image-retention` (same chart/image/DinD, min 0 / max 1) | `kubectl -n arc-systems get pods \| grep dockerhub-image-retention` listener Running |
-| **5–11** | `wise-k8s` then app | App `runs-on` for dockerhub-image-retention; then expand/contract for `route53-ddns`, `wise-home-index`, `a-cruet` | Listener Running; next `pr.yml` / `release.yml` on that repo uses the cluster set |
+| **4 (this)** | `wise-k8s` | Vendor remaining DinD image-builder sets: `arc-dind-dockerhub-image-retention`, `arc-dind-route53-ddns`, `arc-dind-wise-home-index`, `arc-dind-a-cruet` (same chart/image/DinD, min 0 / max 1) | All four listeners Running in `arc-systems` |
+| **5–8** | app repos | Switch `pr.yml` / `release.yml` `runs-on` (dockerhub-image-retention, route53-ddns, wise-home-index in parallel; **a-cruet last**) | Next CI job uses that cluster set; do not overlap a-cruet Maven-in-DinD with other DinD jobs |
 | **12** | `wise-k8s` | Vendor `arc-tf-wise-aws-terraform-bootstrap` | Listener Running |
 | **13** | `wise-aws-terraform-bootstrap` | Switch both terraform workflows to `arc-tf-wise-aws-terraform-bootstrap` | Next plan/apply job uses the cluster set |
 | **14** | `wise-k8s` | Switch terraform workflows to `arc-tf-wise-k8s`; **delete** `.github/workflows/arc-smoke.yml` | Next terraform PR uses cluster runners; smoke workflow gone |
