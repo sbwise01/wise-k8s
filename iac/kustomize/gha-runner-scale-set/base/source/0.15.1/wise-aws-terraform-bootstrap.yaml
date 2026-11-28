@@ -1,0 +1,170 @@
+---
+# Source: gha-runner-scale-set/templates/no_permission_serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: arc-tf-wise-aws-terraform-bootstrap-gha-rs-no-permission
+  namespace: arc-runners
+  labels:
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/instance: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: arc-tf-wise-aws-terraform-bootstrap
+    actions.github.com/scale-set-namespace: arc-runners
+  annotations:
+  finalizers:
+    - actions.github.com/cleanup-protection
+---
+# Source: gha-runner-scale-set/templates/manager_role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: arc-tf-wise-aws-terraform-bootstrap-gha-rs-manager
+  namespace: arc-runners
+  labels:
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/instance: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: arc-tf-wise-aws-terraform-bootstrap
+    actions.github.com/scale-set-namespace: arc-runners
+    app.kubernetes.io/component: manager-role
+  annotations:
+  finalizers:
+    - actions.github.com/cleanup-protection
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - create
+  - delete
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - pods/status
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - rolebindings
+  verbs:
+  - create
+  - delete
+  - get
+  - patch
+  - update
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - roles
+  verbs:
+  - create
+  - delete
+  - get
+  - patch
+  - update
+---
+# Source: gha-runner-scale-set/templates/manager_role_binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: arc-tf-wise-aws-terraform-bootstrap-gha-rs-manager
+  namespace: arc-runners
+  labels:
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/instance: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: arc-tf-wise-aws-terraform-bootstrap
+    actions.github.com/scale-set-namespace: arc-runners
+    app.kubernetes.io/component: manager-role-binding
+  annotations:
+  finalizers:
+    - actions.github.com/cleanup-protection
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: arc-tf-wise-aws-terraform-bootstrap-gha-rs-manager
+subjects:
+- kind: ServiceAccount
+  name: 
+    arc-gha-rs-controller
+  namespace: 
+    arc-systems
+---
+# Source: gha-runner-scale-set/templates/autoscalingrunnerset.yaml
+apiVersion: actions.github.com/v1alpha1
+kind: AutoscalingRunnerSet
+metadata:
+  name: arc-tf-wise-aws-terraform-bootstrap
+  namespace: arc-runners
+  labels:
+    app.kubernetes.io/component: "autoscaling-runner-set"
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/instance: arc-tf-wise-aws-terraform-bootstrap
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: arc-tf-wise-aws-terraform-bootstrap
+    actions.github.com/scale-set-namespace: arc-runners
+  annotations:
+    actions.github.com/values-hash: c2f29ac93c4022f6eb7ea4b8b8ffd093c614143f7c8af8e7b2ffc18dfd7d63c
+    actions.github.com/cleanup-manager-role-binding: arc-tf-wise-aws-terraform-bootstrap-gha-rs-manager
+    actions.github.com/cleanup-manager-role-name: arc-tf-wise-aws-terraform-bootstrap-gha-rs-manager
+    actions.github.com/cleanup-no-permission-service-account-name: arc-tf-wise-aws-terraform-bootstrap-gha-rs-no-permission
+
+spec:
+  githubConfigUrl: https://github.com/sbwise01/wise-aws-terraform-bootstrap
+  githubConfigSecret: arc-github-app
+  maxRunners: 1
+  minRunners: 0
+  listenerConfig:
+    scaler:
+      burst: 100
+      qps: 50
+
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: arc-tf-wise-aws-terraform-bootstrap-gha-rs-no-permission
+      containers:
+      
+      - name: runner
+        command: 
+          - /home/runner/run.sh
+        image: 
+          docker.io/sbwise/github-runners-aws-terraform@sha256:510aa3b228e5c16d10a0b95dd6291e9e95c67f52970776ba92aba89cdd5bba9c
