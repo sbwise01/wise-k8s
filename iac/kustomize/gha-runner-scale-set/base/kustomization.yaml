@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Scale-set installs land here in the next PR. This revision is namespace +
+# GitHub App secret only (wise-k8s-homelab-arc values filled). Rollout:
+# docs/ARC_SCALE_SET_CONTROLLER_ROLLOUT.md (phase 4).
+#
+# Edit the secret with:
+#   sops iac/kustomize/gha-runner-scale-set/base/secrets/arc-github-app.yaml
+
+namespace: arc-runners
+
+resources:
+  - namespace.yaml
+  - secrets/arc-github-app.yaml
