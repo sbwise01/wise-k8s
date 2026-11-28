@@ -2,7 +2,7 @@
 
 Move `sbwise01` CI/CD off GitHub-hosted `ubuntu-latest` onto the wise-k8s Actions Runner Controller scale sets (README To Do **#2**). Controller, `wise-k8s-homelab-arc` secret, and smoke set `arc-tf-wise-k8s` are already live ([To Do #1](ARC_SCALE_SET_CONTROLLER_ROLLOUT.md), smoke run [46182570887](https://github.com/sbwise01/wise-k8s/actions/runs/46182570887)).
 
-**Status:** Plan (this document). Implementation PRs follow after merge.
+**Status:** In progress. Plan merged; implementation PRs follow.
 
 **README:** [To Do #1](../README.md)
 
