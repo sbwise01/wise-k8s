@@ -2,7 +2,7 @@
 
 Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). README To Do **#2**.
 
-**Status:** Draft plan. Lock remaining decisions in Phase 0 before manifests. Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`.
+**Status:** Draft plan. **A** is locked (UDP 1194, proved 2026-12-12). Lock B–F in Phase 0 before manifests. Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
 
 **README:** [To Do #2](../README.md)
 
@@ -61,17 +61,17 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | 9 | Privileges | Pod needs **`NET_ADMIN`** and **`/dev/net/tun`**. Do not use `hostNetwork` unless MetalLB UDP is proven broken. |
 | 10 | Secrets | SOPS (`alias/sops`) for OIDC client secret, tls-crypt/static key, and anything not issued by cert-manager. |
 | 11 | Out of scope (v1) | Site-to-site; full-tunnel default route; site-to-cloud; replacing kgateway; exposing Kubernetes API as the only goal; self-service client portal. |
+| 12 | Tunnel transport (**A**) | **UDP 1194**. Proved 2026-12-12 (see [UDP prove](#udp-prove-before-locking-a)). Not TCP. |
 
 ---
 
 ## Open decisions (Phase 0)
 
-Lock these in this PR’s review or a follow-up commit **before** manifests.
+Lock B–F in this PR’s review or a follow-up commit **before** manifests. **A** is done.
 
 | # | Decision | Options (first is the recommendation) |
 |---|---------|----------------------------------------|
-| A | UDP vs TCP for the tunnel | **UDP 1194** (normal OpenVPN). TCP 443 would fight kgateway unless it uses a **different** VIP; TCP-over-TCP is a last resort for broken UDP paths. |
-| B | MetalLB VIP | Let MetalLB allocate from `home-pool` (`192.168.40.216–234`, skip `.217`). Pin a specific address only if the router DNAT needs a stable IP before first apply. |
+| B | MetalLB VIP | Let MetalLB allocate from `home-pool` (`192.168.40.216–234`, skip `.217`). Pin only if you want the TP-Link Internal IP known before PR 3 apply. PR 4 types the Service `EXTERNAL-IP` into the router (VIP is not a DHCP client). |
 | C | Who may connect | New realm role **`vpn`** (explicit grant). Alternative: any user in `wise-k8s`. a-cruet applicants should **not** get VPN by default (Keycloak self-registration is already off). |
 | D | Server TLS | cert-manager DNS-01 cert for the VPN hostname vs OpenVPN-managed PKI. Callback hostname already has platform wildcard TLS; the **UDP server cert** is separate. |
 | E | Client package | Checked-in `.ovpn` template (no embedded user cert; OIDC supplies identity) vs generated per user. Recommendation: **one** shared profile + OIDC. |
@@ -115,7 +115,7 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 | **1 (this)** | This plan; README To Do **#2** points here | Docs only |
 | **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Client appears in realm; `https://vpn-auth.home.bradandmarsha.com` TLS OK (oauth2 may 404 until PR 3) |
 | **3** | OpenVPN + openvpn-auth-oauth2, LAN-only test (no WAN DNAT yet) | From LAN: connect with profile aimed at MetalLB VIP; Keycloak login; ping a LAN host |
-| **4** | Docs for home-router **UDP DNAT**; DNS `vpn.home…` A → WAN; optional VIP pin | From off-LAN: same connect path |
+| **4** | Recreate home-router **UDP 1194 → OpenVPN VIP** (prove rules were deleted); DNS `vpn.home…` A → WAN; optional VIP pin | From off-LAN: same connect path |
 | **5** | Realm role `vpn` (if C stays explicit) + first real user | User without role is rejected; user with role gets a tunnel |
 
 Do not start PRs 2+ until this plan merges and Phase 0 open decisions are locked.
@@ -124,17 +124,17 @@ Do not start PRs 2+ until this plan merges and Phase 0 open decisions are locked
 
 ## Phase 0 — lock leftovers
 
-**Goal:** A, B, C, D, E, F in the [open decisions](#open-decisions-phase-0) table filled in this document.
+**Goal:** B, C, D, E, F in the [open decisions](#open-decisions-phase-0) table filled in this document. **A** is locked.
 
 Checklist:
 
-- [ ] UDP 1194 vs TCP (A)
+- [x] UDP 1194 vs TCP (A) — **UDP 1194**, proved 2026-12-12
 - [ ] Dynamic vs pinned MetalLB IP (B)
 - [ ] Realm role `vpn` vs all realm users (C)
 - [ ] Server cert source (D)
 - [ ] Single shared `.ovpn` vs per-user (E)
 - [ ] Upstream image/chart + digest pin (F)
-- [ ] **UDP prove** ([below](#udp-prove-before-locking-a)) — do not lock A until both stages pass from off-LAN
+- [x] **UDP prove** ([below](#udp-prove-before-locking-a)) — both stages passed from off-LAN; cluster `udp-prove` deleted; **both TP-Link UDP rules dropped** (recreate 1194 in PR 4)
 
 ---
 
@@ -142,7 +142,16 @@ Checklist:
 
 The TP-Link AX3000 UI can create a UDP virtual server. That is **not** evidence. Prove packets: router Status WAN IP is public, a listener sees the datagram, from a path that is **not** the homelab NAT. Hairpin from LAN to the WAN IP does not count.
 
-**Sender:** phone **LTE** (Wi‑Fi off), **or a Mac on the second ISP**. The Mac must not be on TP-Link Wi‑Fi, ethernet to the homelab switch, or a VPN into the LAN. Confirm the Mac’s public IPv4 (`curl -4s https://ifconfig.me`) is **not** the homelab WAN A.
+**Sender:** phone **LTE** (Wi‑Fi off), a Mac on the **second ISP**, or a short-lived **EC2** box. The Mac must not be on TP-Link Wi‑Fi, ethernet to the homelab switch, or a VPN into the LAN. Confirm the sender’s public IPv4 (`curl -4s https://ifconfig.me`) is **not** the homelab WAN A.
+
+### Result (2026-12-12) — **pass**, A = UDP 1194
+
+| Stage | Path | Evidence |
+|-------|------|----------|
+| 1 | Second-ISP Mac `74.244.25.226` → WAN `154.36.227.126` UDP **41194** and **1194** | Both datagrams received on **wise-k8s-13** (`192.168.40.208`) |
+| 2 | EC2 `18.222.79.230` → WAN UDP **1194** | Packet received on MetalLB VIP **`192.168.40.216`** and `udp-prove` pod (`socat` `UDP4-LISTEN`; plain `UDP-LISTEN` failed on netshoot v0.13) |
+
+After the prove: `kubectl delete ns udp-prove`; **both** TP-Link UDP rules (**1194** and **41194**) dropped. Standing WAN forwards are TCP **443** → `.217` only. **PR 4** recreates **UDP 1194 → OpenVPN Service EXTERNAL-IP** (type the VIP; it will not appear in TP-Link connected devices). Do not recreate 41194 unless A is re-proved.
 
 Use **two ports** so an ISP filter on 1194 is visible:
 
@@ -198,7 +207,7 @@ Proves the router will forward to an IP that is **not** a DHCP client (MetalLB A
 ```bash
 kubectl create ns udp-prove
 kubectl -n udp-prove run echo --image=nicolaka/netshoot:v0.13 --restart=Never \
-  --command -- socat -u UDP-LISTEN:1194,fork STDOUT
+  --command -- socat -u UDP4-LISTEN:1194,reuseaddr,fork STDOUT
 kubectl -n udp-prove expose pod echo --name=echo --port=1194 --protocol=UDP --type=LoadBalancer
 kubectl -n udp-prove annotate svc echo metallb.io/address-pool=home-pool
 kubectl -n udp-prove get svc echo -w   # wait for EXTERNAL-IP in 192.168.40.216-234, ≠ .217
@@ -211,13 +220,13 @@ sudo tcpdump -ni any -n udp port 1194
 kubectl -n udp-prove logs echo
 ```
 
-**Pass:** packet hits the VIP **and** the pod. Then lock A = UDP 1194. Change the TP-Link Internal IP to the eventual OpenVPN Service VIP in PR 4; do not leave `udp-prove` in the cluster.
+**Pass:** packet hits the VIP **and** the pod. Then lock A = UDP 1194.
 
 ```bash
 kubectl delete ns udp-prove
 ```
 
-Remove the 41194 rule. Leave 1194 only after OpenVPN is listening (PR 4), or delete it until then.
+Delete **both** TP-Link UDP rules. Recreate **1194 → OpenVPN VIP** in PR 4 only (server already listening). Do not leave `udp-prove` or a dangling 1194 forward to a reclaimed VIP.
 
 ---
 
@@ -225,7 +234,7 @@ Remove the 41194 rule. Leave 1194 only after OpenVPN is listening (PR 4), or del
 
 | Risk | Mitigation |
 |------|------------|
-| WAN UDP blocked or not forwarded | [UDP prove](#udp-prove-before-locking-a) before locking A; TCP on a **second** VIP only if 41194 or 1194 fails from off-LAN |
+| WAN UDP blocked or not forwarded | A locked UDP 1194 after [UDP prove](#udp-prove-before-locking-a); re-prove only if ISP or router NAT changes |
 | Privileged tun pod | Dedicated namespace, no extra RBAC, NetworkPolicy if the cluster already uses them |
 | OIDC cookie / header size | Already solved on `gateway-public` (`maxRequestHeadersKb: 128`) |
 | Keycloak down ⇒ no new VPN logins | Existing tunnels keep working until renegotiation; treat Keycloak HA as a later KEYCLOAK.md phase, not a blocker for v1 VPN |
