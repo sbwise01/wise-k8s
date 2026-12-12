@@ -134,13 +134,15 @@ Checklist:
 - [ ] Server cert source (D)
 - [ ] Single shared `.ovpn` vs per-user (E)
 - [ ] Upstream image/chart + digest pin (F)
-- [ ] **UDP prove** ([below](#udp-prove-before-locking-a)) — do not lock A until both stages pass from LTE
+- [ ] **UDP prove** ([below](#udp-prove-before-locking-a)) — do not lock A until both stages pass from off-LAN
 
 ---
 
 ## UDP prove (before locking A)
 
-The TP-Link AX3000 UI can create a UDP virtual server. That is **not** evidence. Prove packets: router Status WAN IP is public, a listener sees the datagram, **from LTE** (Wi‑Fi off). Hairpin from LAN to the WAN IP does not count.
+The TP-Link AX3000 UI can create a UDP virtual server. That is **not** evidence. Prove packets: router Status WAN IP is public, a listener sees the datagram, from a path that is **not** the homelab NAT. Hairpin from LAN to the WAN IP does not count.
+
+**Sender:** phone **LTE** (Wi‑Fi off), **or a Mac on the second ISP**. The Mac must not be on TP-Link Wi‑Fi, ethernet to the homelab switch, or a VPN into the LAN. Confirm the Mac’s public IPv4 (`curl -4s https://ifconfig.me`) is **not** the homelab WAN A.
 
 Use **two ports** so an ISP filter on 1194 is visible:
 
@@ -176,12 +178,15 @@ TP-Link: **Advanced → NAT Forwarding → Port Forwarding → Add**
 | Internal Port | 41194 | 1194 |
 | Protocol | **UDP** | **UDP** |
 
-From a phone on **LTE** (Termux or a VPS):
+From the off-LAN sender (homelab WAN A, not this machine’s IP):
 
 ```bash
-WAN=$(curl -4s https://ifconfig.me)   # must be the homelab WAN A
-echo prove-41194 | nc -u -w2 "$WAN" 41194
-echo prove-1194  | nc -u -w2 "$WAN" 1194
+WAN=…   # TP-Link Status WAN IP / route53-ddns A; not curl ifconfig.me on the Mac
+# macOS python3 (BSD nc -u is unreliable):
+python3 -c 'import socket,sys; w=sys.argv[1]; p=int(sys.argv[2])
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.sendto(b"prove\n",(w,p))' "$WAN" 41194
+python3 -c 'import socket,sys; w=sys.argv[1]; p=int(sys.argv[2])
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.sendto(b"prove\n",(w,p))' "$WAN" 1194
 ```
 
 **Pass:** tcpdump and `nc` show `prove-*`. **Fail 41194:** stop; modem double-NAT or WAN is not public. **Fail 1194 only:** ISP port filter.
@@ -199,7 +204,7 @@ kubectl -n udp-prove annotate svc echo metallb.io/address-pool=home-pool
 kubectl -n udp-prove get svc echo -w   # wait for EXTERNAL-IP in 192.168.40.216-234, ≠ .217
 ```
 
-Point the TP-Link **1194** rule Internal IP at that **EXTERNAL-IP**. Repeat the LTE `nc` to WAN:1194. On a node:
+Point the TP-Link **1194** rule Internal IP at that **EXTERNAL-IP**. Repeat the off-LAN send to WAN:1194. On a node:
 
 ```bash
 sudo tcpdump -ni any -n udp port 1194
@@ -220,7 +225,7 @@ Remove the 41194 rule. Leave 1194 only after OpenVPN is listening (PR 4), or del
 
 | Risk | Mitigation |
 |------|------------|
-| WAN UDP blocked or not forwarded | [UDP prove](#udp-prove-before-locking-a) before locking A; TCP on a **second** VIP only if 41194 or 1194 fails from LTE |
+| WAN UDP blocked or not forwarded | [UDP prove](#udp-prove-before-locking-a) before locking A; TCP on a **second** VIP only if 41194 or 1194 fails from off-LAN |
 | Privileged tun pod | Dedicated namespace, no extra RBAC, NetworkPolicy if the cluster already uses them |
 | OIDC cookie / header size | Already solved on `gateway-public` (`maxRequestHeadersKb: 128`) |
 | Keycloak down ⇒ no new VPN logins | Existing tunnels keep working until renegotiation; treat Keycloak HA as a later KEYCLOAK.md phase, not a blocker for v1 VPN |
