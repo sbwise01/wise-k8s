@@ -1,0 +1,21 @@
+# Dedicated UDP-server cert (locked D). Do not mount gateway-home-tls.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vpn-home-tls
+  namespace: openvpn
+spec:
+  secretName: vpn-home-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    encoding: PKCS1
+    size: 2048
+  usages:
+    - server auth
+  dnsNames:
+    - vpn.home.bradandmarsha.com

@@ -2,7 +2,7 @@
 
 Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). README To Do **#2**.
 
-**Status:** Phase 0 **A–F locked**. Plan merged. **PR 2:** Keycloak client `openvpn` + `vpn-auth` HTTPRoute (oauth2 503 until PR 3). Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
+**Status:** Phase 0 **A–F locked**. Plan merged. PR 2 merged. **PR 3:** OpenVPN + openvpn-auth-oauth2 (LAN only). Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
 
 **README:** [To Do #2](../README.md)
 
@@ -66,7 +66,7 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | 14 | Who may connect (**C**) | Realm role **`vpn`**, explicit grant. a-cruet users do not get VPN by default. PR 5 grants the role. |
 | 15 | Server TLS (**D**) | cert-manager **DNS-01** `Certificate` in namespace `openvpn` for `vpn.home.bradandmarsha.com`. Do not mount `gateway-home-tls`. tls-crypt stays SOPS. OpenVPN reloads on Secret rotation (PR 3). |
 | 16 | Client package (**E**) | **No `.ovpn` in git.** Profile shape in [Client profile](#client-profile-e). Real file (with tls-crypt) lives on the Mac / 1Password. |
-| 17 | Images (**F**) | Digest-pin OpenVPN + openvpn-auth-oauth2 `linux/amd64` at vendor time (same rule as ARC runners). Exact upstream tags in Phase 2 / PR 3. No live `HelmRelease`, no floating tags. |
+| 17 | Images (**F**) | Digest-pin `linux/amd64`. OpenVPN **2.6.14** `docker.io/theohbrothers/docker-openvpn:2.6.14-alpine-3.22@sha256:a243de7adcdabceff3114b205bb44da520af42267a46ad3c0e685fbeaec43210`. oauth2 **2.3.4** `ghcr.io/jkroepke/openvpn-auth-oauth2:2.3.4@sha256:2ad9b35a86dcad8d947b147981dee9e7b073591bbf37eec10ca66c06efa98e08`. No live `HelmRelease`. |
 
 ---
 
@@ -77,7 +77,7 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | Namespace | `openvpn` |
 | Keycloak client ID | `openvpn` (confidential, standard flow) |
 | Callback hostname | `vpn-auth.home.bradandmarsha.com` |
-| VPN DNS name (docs / profile `remote`) | `vpn.home.bradandmarsha.com` — **A record to WAN IP** (UDP is not a CNAME-to-apex HTTP path). Do not point this at `gateway-public`. |
+| VPN DNS name (docs / profile `remote`) | `vpn.home.bradandmarsha.com` — **CNAME → apex** via external-dns on the OpenVPN **Service** (same as other public names). Do **not** add an HTTPRoute for `vpn.home` on `gateway-public`. |
 | Public HTTPS | HTTPRoute → `gateway-public` `sectionName: https-wildcard` |
 | Git layout | `iac/kustomize/openvpn/` (base + overlay), Keycloak client next to the other `KeycloakOIDCClient`s |
 | Flux | New `Kustomization` `openvpn` with `dependsOn: kgateway` (callback route) and implicit Keycloak (OIDC must exist first — expand client before server) |
@@ -98,9 +98,88 @@ Do not ship the VPN server before the OIDC client exists (Keycloak login would 4
 
 ---
 
+## Keycloak admin (console)
+
+`KeycloakOIDCClient` does not express realm roles, user-role mapping, or default client scopes ([KEYCLOAK.md](KEYCLOAK.md) Phase 5.1 — same gap as `acruet` + `roles`). Do **not** re-import realm `wise-k8s`.
+
+### Before PR 3 LAN login (blocking)
+
+| Step | Console |
+|------|---------|
+| 1 | Realm **`wise-k8s`** → Realm roles → Create role **`vpn`** |
+| 2 | Users → (your user) → Role mapping → assign **`vpn`** |
+| 3 | Clients → **`openvpn`** → Client scopes → Default → add **`roles`** |
+
+Without (3), the ID token often has no `roles` claim and `'vpn' in user.roles` fails even when (2) is done. MFA is already on the realm browser flow — no extra client MFA.
+
+### PR 5
+
+Assign **`vpn`** to any additional users. Verify a realm user **without** `vpn` is denied a tunnel. Still console until a CR can own realm roles.
+
+---
+
+## Home router (TP-Link AX3000)
+
+Not Git. **Advanced → NAT Forwarding → Port Forwarding**. Service Name is a label — type it; do not pick HTTP/FTP.
+
+| When | Action |
+|------|--------|
+| After UDP prove | **Both** UDP rules deleted (done 2026-12-12). Standing WAN: **TCP 443 → `192.168.40.217` only**. |
+| **PR 3** | **No router change.** LAN test uses the MetalLB VIP, not WAN. |
+| **PR 4** | Recreate **one** UDP rule after `kubectl -n openvpn get svc openvpn` has `EXTERNAL-IP` in `192.168.40.216–234`, ≠ `.217`. Type the VIP; it is not a DHCP client. |
+
+PR 4 rule:
+
+| Field | Value |
+|-------|--------|
+| Service Name | `openvpn` (custom) |
+| Device IP / Internal IP | OpenVPN Service **EXTERNAL-IP** |
+| External Port | **1194** |
+| Internal Port | **1194** |
+| Protocol | **UDP** |
+
+Do **not** recreate 41194. Leave **HTTPS** 443 → `.217`. If the ISP modem also NATs, forward UDP 1194 there too.
+
+### DNS for `vpn.home.bradandmarsha.com` (manifests, PR 4)
+
+This is **not** a hand-typed Route53 A to today’s WAN IP. That would go stale when [route53-ddns](https://github.com/sbwise01/wise-k8s/blob/main/iac/kustomize/route53-ddns/base/route53-ddns.yaml) updates the apex.
+
+How public names work today ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)):
+
+| Name | GitOps source | Record |
+|------|----------------|--------|
+| `home.bradandmarsha.com` | `route53-ddns` Deployment | **A → current WAN** |
+| `auth.home…`, `vpn-auth.home…`, flask, … | HTTPRoute on `gateway-public` (`external-dns.alpha.kubernetes.io/target: home.bradandmarsha.com` on the Gateway) | **CNAME → apex** (resolves to that WAN A) |
+| Internal `*.home…` | HTTPRoute on `gateway-internal` (no target) | **A → `.236`** |
+
+`vpn.home` is UDP, so it must **not** be an HTTPRoute on `gateway-public` (that would publish HTTPS to kgateway and invite Chrome coalescing). external-dns already has `--source=service`. PR 4 annotates the OpenVPN LoadBalancer Service:
+
+```yaml
+metadata:
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: vpn.home.bradandmarsha.com
+    external-dns.alpha.kubernetes.io/target: home.bradandmarsha.com
+```
+
+That publishes **CNAME → apex**, same IPv4 as every other public hostname, without pinning a WAN address in git. Without `target`, `--source=service` would publish **A → MetalLB VIP** (`192.168.40.x`), which is useless off-LAN.
+
+Do **not** git an `A` to `154.36.227.126` (or whatever WAN is this week).
+
+---
+
 ## Client profile (E)
 
-**Not checked in.** Documented here so PR 3/4 can assemble a local file. tls-crypt comes from SOPS / 1Password — never commit it. Dummy `auth-user-pass` + `setenv IV_SSO webauth` are required by [openvpn-auth-oauth2](https://github.com/jkroepke/openvpn-auth-oauth2/wiki/OpenVPN%20Username); the client must support webauth (OpenVPN 2.6+). Split-tunnel routes are **pushed by the server**.
+**Not checked in.** Assemble locally / 1Password. Dummy `auth-user-pass` + `setenv IV_SSO webauth` are required by [openvpn-auth-oauth2](https://github.com/jkroepke/openvpn-auth-oauth2/wiki/OpenVPN%20Username); the client must support webauth (OpenVPN 2.6+). Split-tunnel routes are **pushed by the server**.
+
+tls-crypt is generated once in-cluster (`openvpn-tls-crypt`, key `tls-crypt.key`) until README To Do **#3** allows SOPS from the agent. After first reconcile:
+
+```bash
+kubectl -n openvpn get secret openvpn-tls-crypt -o jsonpath='{.data.tls-crypt\.key}' | base64 -d
+```
+
+Put that block in the local `.ovpn` / 1Password. Do not commit it.
+
+**PR 3 LAN:** set `remote` to the OpenVPN Service EXTERNAL-IP (UDP 1194). Keep `verify-x509-name vpn.home.bradandmarsha.com name`. **PR 4:** switch `remote` to `vpn.home.bradandmarsha.com`.
 
 ```ovpn
 client
@@ -120,7 +199,7 @@ sso
 # ISRG Root X1 (public); not a secret
 </ca>
 <tls-crypt>
-# from SOPS / 1Password — never commit
+# from cluster secret openvpn-tls-crypt / 1Password — never commit
 </tls-crypt>
 ```
 
@@ -133,12 +212,12 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 | PR | What | Verify |
 |----|------|--------|
 | **1** | This plan; README To Do **#2** points here | Docs only — merged |
-| **2 (this)** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Client appears in realm; `https://vpn-auth.home.bradandmarsha.com` TLS OK (oauth2 503 until PR 3) |
-| **3** | OpenVPN + openvpn-auth-oauth2, LAN-only test (no WAN DNAT yet) | From LAN: connect with profile aimed at MetalLB VIP; Keycloak login; ping a LAN host |
-| **4** | Recreate home-router **UDP 1194 → OpenVPN VIP** (prove rules were deleted); DNS `vpn.home…` A → WAN | From off-LAN: same connect path |
-| **5** | Realm role `vpn` + first real user | User without role is rejected; user with role gets a tunnel |
+| **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Merged — client Ready; HTTPS TLS OK; oauth2 was 503 |
+| **3 (this)** | OpenVPN + openvpn-auth-oauth2, LAN only. **No WAN DNAT.** Keycloak console: role `vpn`, assign to you, client default scope `roles` | Pods Ready; LB VIP in `home-pool`; LAN `.ovpn` to VIP; browser SSO; ping `192.168.40.217` |
+| **4** | TP-Link **UDP 1194 → OpenVPN VIP** (table above); Service annotations **CNAME `vpn.home` → apex** (external-dns) | `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; off-LAN `remote vpn.home…` |
+| **5** | Additional users with realm role `vpn` | User without role denied; user with role gets a tunnel |
 
-Do not start PRs 3+ until PR 2 merges and the Keycloak client is Ready.
+Do not start PR 4 until PR 3 LAN login works. Do not add WAN UDP 1194 during PR 3.
 
 ---
 
@@ -151,7 +230,7 @@ All of A–F are in [Locked decisions](#locked-decisions).
 - [x] Realm role `vpn` vs all realm users (C) — **role `vpn`**, explicit grant
 - [x] Server cert source (D) — cert-manager DNS-01 in `openvpn` ns
 - [x] Client package (E) — **no `.ovpn` in git**; Mac / 1Password
-- [x] Upstream image/chart + digest pin (F) — digest-pin at vendor time; exact tags in PR 3
+- [x] Upstream image/chart + digest pin (F) — OpenVPN 2.6.14 + oauth2 2.3.4 amd64 digests in Deployment
 - [x] **UDP prove** ([below](#udp-prove-before-locking-a)) — both stages passed from off-LAN; cluster `udp-prove` deleted; **both TP-Link UDP rules dropped** (recreate 1194 in PR 4)
 
 ---
@@ -256,17 +335,20 @@ Delete **both** TP-Link UDP rules. Recreate **1194 → OpenVPN VIP** in PR 4 onl
 | Privileged tun pod | Dedicated namespace, no extra RBAC, NetworkPolicy if the cluster already uses them |
 | OIDC cookie / header size | Already solved on `gateway-public` (`maxRequestHeadersKb: 128`) |
 | Keycloak down ⇒ no new VPN logins | Existing tunnels keep working until renegotiation; treat Keycloak HA as a later KEYCLOAK.md phase, not a blocker for v1 VPN |
-| Split-brain if `vpn.home…` is a CNAME to apex used for HTTPS coalescing | Use a **WAN A record** for the UDP endpoint; keep `vpn-auth.home…` as CNAME like other HTTP apps |
+| `vpn.home` HTTPRoute on `gateway-public` | UDP hostname is **Service** CNAME→apex, not an HTTPRoute; `vpn-auth.home…` stays the only VPN HTTPRoute |
+| Git-pinned A to a WAN IP | Stale when DDNS moves the apex; CNAME→apex follows `route53-ddns` |
 
 ---
 
 ## Verify (after PR 3+)
 
 ```bash
-kubectl -n openvpn get deploy,svc,pods
+kubectl -n openvpn get deploy,svc,pods,certificate
+kubectl -n openvpn get svc openvpn   # EXTERNAL-IP in 192.168.40.216-234, ≠ .217
 kubectl -n kgateway-system get httproute -A | grep vpn
-# From a client with the profile: openvpn --config …  then:
-ping 192.168.40.217   # gateway-public VIP on LAN
+curl -sI https://vpn-auth.home.bradandmarsha.com/   # not 503 once oauth2 is up
+# Console: role vpn + default scope roles (table above), then LAN .ovpn to the VIP:
+ping 192.168.40.217
 ```
 
-Off-LAN verify waits for PR 4 (router UDP DNAT).
+Off-LAN verify waits for PR 4 (router UDP DNAT + Service CNAME `vpn.home` → apex).

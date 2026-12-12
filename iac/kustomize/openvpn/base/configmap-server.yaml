@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openvpn-server
+  namespace: openvpn
+data:
+  server.conf: |
+    dev tun
+    proto udp
+    port 1194
+    topology subnet
+    server 10.8.0.0 255.255.255.0
+    persist-tun
+    persist-key
+    keepalive 10 120
+    explicit-exit-notify 1
+    dh none
+    data-ciphers AES-256-GCM
+    cipher AES-256-GCM
+    tls-server
+    ca /etc/openvpn/pki/ca.crt
+    cert /etc/openvpn/pki/tls.crt
+    key /etc/openvpn/pki/tls.key
+    tls-crypt /etc/openvpn/tls-crypt/tls-crypt.key
+    verify-client-cert none
+    username-as-common-name
+    duplicate-cn
+    auth-user-pass-optional
+    management /run/openvpn/server.sock unix
+    management-client-auth
+    push "route 192.168.40.0 255.255.255.0"
+    verb 3

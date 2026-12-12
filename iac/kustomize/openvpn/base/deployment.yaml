@@ -1,0 +1,120 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openvpn
+  namespace: openvpn
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: openvpn
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: openvpn
+    spec:
+      containers:
+        - name: openvpn
+          image: docker.io/theohbrothers/docker-openvpn:2.6.14-alpine-3.22@sha256:a243de7adcdabceff3114b205bb44da520af42267a46ad3c0e685fbeaec43210
+          env:
+            - name: OPENVPN_CONFIG_FILE
+              value: /etc/openvpn/server.conf
+            - name: NAT
+              value: "1"
+            - name: NAT_MASQUERADE
+              value: "1"
+            - name: NAT_INTERFACE
+              value: eth0
+            - name: OPENVPN_ROUTES
+              value: 192.168.40.0/24
+          ports:
+            - name: openvpn
+              containerPort: 1194
+              protocol: UDP
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+                - MKNOD
+            allowPrivilegeEscalation: true
+          volumeMounts:
+            - name: server-config
+              mountPath: /etc/openvpn/server.conf
+              subPath: server.conf
+              readOnly: true
+            - name: pki
+              mountPath: /etc/openvpn/pki
+              readOnly: true
+            - name: tls-crypt
+              mountPath: /etc/openvpn/tls-crypt
+              readOnly: true
+            - name: management
+              mountPath: /run/openvpn
+            - name: tun
+              mountPath: /dev/net/tun
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+        - name: oauth2
+          image: ghcr.io/jkroepke/openvpn-auth-oauth2:2.3.4@sha256:2ad9b35a86dcad8d947b147981dee9e7b073591bbf37eec10ca66c06efa98e08
+          args:
+            - --config
+            - /etc/openvpn-auth-oauth2/config.yaml
+          ports:
+            - name: http
+              containerPort: 9000
+              protocol: TCP
+          volumeMounts:
+            - name: oauth2-config
+              mountPath: /etc/openvpn-auth-oauth2
+              readOnly: true
+            - name: oidc
+              mountPath: /var/run/secrets/oidc
+              readOnly: true
+            - name: oauth2-http
+              mountPath: /var/run/secrets/oauth2
+              readOnly: true
+            - name: management
+              mountPath: /run/openvpn
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: server-config
+          configMap:
+            name: openvpn-server
+        - name: oauth2-config
+          configMap:
+            name: openvpn-auth-oauth2
+        - name: pki
+          secret:
+            secretName: vpn-home-tls
+        - name: tls-crypt
+          secret:
+            secretName: openvpn-tls-crypt
+        - name: oidc
+          secret:
+            secretName: openvpn-oidc-client
+        - name: oauth2-http
+          secret:
+            secretName: openvpn-oauth2-http
+        - name: management
+          emptyDir: {}
+        - name: tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice
