@@ -2,7 +2,7 @@
 
 Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). README To Do **#2**.
 
-**Status:** Draft plan. **A** is locked (UDP 1194, proved 2026-12-12). Lock B–F in Phase 0 before manifests. Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
+**Status:** Draft plan. Phase 0 **A–F locked** (2026-12-12). Manifests wait until this plan merges. Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
 
 **README:** [To Do #2](../README.md)
 
@@ -54,7 +54,7 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | 2 | Identity | Existing Keycloak realm **`wise-k8s`**, hostname **`auth.home.bradandmarsha.com`**. No second IdP. |
 | 3 | Auth mechanism | **openvpn-auth-oauth2** (browser OIDC + Keycloak MFA). Not LDAP, RADIUS, or static username/password. |
 | 4 | Install model | GitOps in `wise-k8s` — **vendored YAML** + kustomize + Flux. **No** live `HelmRelease`. Same pattern as kgateway / ARC. |
-| 5 | VPN data plane | **MetalLB L2** `Service` `type: LoadBalancer`, pool **`home-pool`**, new VIP (not `.217`). WAN **UDP DNAT** on the home router to that VIP. |
+| 5 | VPN data plane | **MetalLB L2** `Service` `type: LoadBalancer`, pool **`home-pool`**, new VIP (not `.217`). WAN **UDP DNAT** on the home router to that VIP (PR 4). |
 | 6 | OIDC callback | Public **HTTPRoute** on `gateway-public` (existing WAN TCP 443 + wildcard TLS). Hostname **`vpn-auth.home.bradandmarsha.com`**. |
 | 7 | Tunnel | **Split tunnel** to `192.168.40.0/24` (and cluster Service CIDR only if a later phase needs it). |
 | 8 | Replicas (v1) | **One** OpenVPN pod. Active/active VPN HA is a different design (shared tun/PKI, client reconnect). |
@@ -62,20 +62,11 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | 10 | Secrets | SOPS (`alias/sops`) for OIDC client secret, tls-crypt/static key, and anything not issued by cert-manager. |
 | 11 | Out of scope (v1) | Site-to-site; full-tunnel default route; site-to-cloud; replacing kgateway; exposing Kubernetes API as the only goal; self-service client portal. |
 | 12 | Tunnel transport (**A**) | **UDP 1194**. Proved 2026-12-12 (see [UDP prove](#udp-prove-before-locking-a)). Not TCP. |
-
----
-
-## Open decisions (Phase 0)
-
-Lock B–F in this PR’s review or a follow-up commit **before** manifests. **A** is done.
-
-| # | Decision | Options (first is the recommendation) |
-|---|---------|----------------------------------------|
-| B | MetalLB VIP | Let MetalLB allocate from `home-pool` (`192.168.40.216–234`, skip `.217`). Pin only if you want the TP-Link Internal IP known before PR 3 apply. PR 4 types the Service `EXTERNAL-IP` into the router (VIP is not a DHCP client). |
-| C | Who may connect | New realm role **`vpn`** (explicit grant). Alternative: any user in `wise-k8s`. a-cruet applicants should **not** get VPN by default (Keycloak self-registration is already off). |
-| D | Server TLS | cert-manager DNS-01 cert for the VPN hostname vs OpenVPN-managed PKI. Callback hostname already has platform wildcard TLS; the **UDP server cert** is separate. |
-| E | Client package | Checked-in `.ovpn` template (no embedded user cert; OIDC supplies identity) vs generated per user. Recommendation: **one** shared profile + OIDC. |
-| F | Image / chart | Pin a specific OpenVPN + oauth2 image pair at vendor time (digest, like ARC runners). Exact upstream TBD in Phase 2. |
+| 13 | MetalLB VIP (**B**) | MetalLB **allocates** from `home-pool` (`192.168.40.216–234`, skip `.217`). No `loadBalancerIP` pin. PR 4 types the Service `EXTERNAL-IP` into TP-Link (VIP is not a DHCP client). |
+| 14 | Who may connect (**C**) | Realm role **`vpn`**, explicit grant. a-cruet users do not get VPN by default. PR 5 grants the role. |
+| 15 | Server TLS (**D**) | cert-manager **DNS-01** `Certificate` in namespace `openvpn` for `vpn.home.bradandmarsha.com`. Do not mount `gateway-home-tls`. tls-crypt stays SOPS. OpenVPN reloads on Secret rotation (PR 3). |
+| 16 | Client package (**E**) | **No `.ovpn` in git.** Profile shape in [Client profile](#client-profile-e). Real file (with tls-crypt) lives on the Mac / 1Password. |
+| 17 | Images (**F**) | Digest-pin OpenVPN + openvpn-auth-oauth2 `linux/amd64` at vendor time (same rule as ARC runners). Exact upstream tags in Phase 2 / PR 3. No live `HelmRelease`, no floating tags. |
 
 ---
 
@@ -91,6 +82,7 @@ Lock B–F in this PR’s review or a follow-up commit **before** manifests. **A
 | Git layout | `iac/kustomize/openvpn/` (base + overlay), Keycloak client next to the other `KeycloakOIDCClient`s |
 | Flux | New `Kustomization` `openvpn` with `dependsOn: kgateway` (callback route) and implicit Keycloak (OIDC must exist first — expand client before server) |
 | Storage | Only if the chosen image needs a PVC for PKI; prefer emptyDir + Secret-mounted keys for v1 |
+| Client profile | **Not in git** — [shape below](#client-profile-e); assemble on the Mac / 1Password |
 
 ---
 
@@ -106,6 +98,34 @@ Do not ship the VPN server before the OIDC client exists (Keycloak login would 4
 
 ---
 
+## Client profile (E)
+
+**Not checked in.** Documented here so PR 3/4 can assemble a local file. tls-crypt comes from SOPS / 1Password — never commit it. Dummy `auth-user-pass` + `setenv IV_SSO webauth` are required by [openvpn-auth-oauth2](https://github.com/jkroepke/openvpn-auth-oauth2/wiki/OpenVPN%20Username); the client must support webauth (OpenVPN 2.6+). Split-tunnel routes are **pushed by the server**.
+
+```ovpn
+client
+dev tun
+nobind
+resolv-retry infinite
+remote vpn.home.bradandmarsha.com 1194 udp
+explicit-exit-notify 1
+data-ciphers AES-256-GCM
+verify-x509-name vpn.home.bradandmarsha.com name
+setenv IV_SSO webauth
+<auth-user-pass>
+sso
+sso
+</auth-user-pass>
+<ca>
+# ISRG Root X1 (public); not a secret
+</ca>
+<tls-crypt>
+# from SOPS / 1Password — never commit
+</tls-crypt>
+```
+
+---
+
 ## PR series (after this plan merges)
 
 Each row is merge → Flux reconcile → verify, one change at a time.
@@ -115,25 +135,23 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 | **1 (this)** | This plan; README To Do **#2** points here | Docs only |
 | **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Client appears in realm; `https://vpn-auth.home.bradandmarsha.com` TLS OK (oauth2 may 404 until PR 3) |
 | **3** | OpenVPN + openvpn-auth-oauth2, LAN-only test (no WAN DNAT yet) | From LAN: connect with profile aimed at MetalLB VIP; Keycloak login; ping a LAN host |
-| **4** | Recreate home-router **UDP 1194 → OpenVPN VIP** (prove rules were deleted); DNS `vpn.home…` A → WAN; optional VIP pin | From off-LAN: same connect path |
-| **5** | Realm role `vpn` (if C stays explicit) + first real user | User without role is rejected; user with role gets a tunnel |
+| **4** | Recreate home-router **UDP 1194 → OpenVPN VIP** (prove rules were deleted); DNS `vpn.home…` A → WAN | From off-LAN: same connect path |
+| **5** | Realm role `vpn` + first real user | User without role is rejected; user with role gets a tunnel |
 
-Do not start PRs 2+ until this plan merges and Phase 0 open decisions are locked.
+Do not start PRs 2+ until this plan merges.
 
 ---
 
-## Phase 0 — lock leftovers
+## Phase 0 — complete (2026-12-12)
 
-**Goal:** B, C, D, E, F in the [open decisions](#open-decisions-phase-0) table filled in this document. **A** is locked.
-
-Checklist:
+All of A–F are in [Locked decisions](#locked-decisions).
 
 - [x] UDP 1194 vs TCP (A) — **UDP 1194**, proved 2026-12-12
-- [ ] Dynamic vs pinned MetalLB IP (B)
-- [ ] Realm role `vpn` vs all realm users (C)
-- [ ] Server cert source (D)
-- [ ] Single shared `.ovpn` vs per-user (E)
-- [ ] Upstream image/chart + digest pin (F)
+- [x] Dynamic vs pinned MetalLB IP (B) — **allocate** from `home-pool`
+- [x] Realm role `vpn` vs all realm users (C) — **role `vpn`**, explicit grant
+- [x] Server cert source (D) — cert-manager DNS-01 in `openvpn` ns
+- [x] Client package (E) — **no `.ovpn` in git**; Mac / 1Password
+- [x] Upstream image/chart + digest pin (F) — digest-pin at vendor time; exact tags in PR 3
 - [x] **UDP prove** ([below](#udp-prove-before-locking-a)) — both stages passed from off-LAN; cluster `udp-prove` deleted; **both TP-Link UDP rules dropped** (recreate 1194 in PR 4)
 
 ---
