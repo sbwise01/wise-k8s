@@ -3,5 +3,11 @@ kind: Kustomization
 
 resources:
   - namespace.yaml
+  - certificate.yaml
+  - configmap-server.yaml
+  - configmap-oauth2.yaml
+  - secrets-bootstrap.yaml
+  - deployment.yaml
   - service-auth.yaml
+  - service-udp.yaml
   - httproute.yaml
