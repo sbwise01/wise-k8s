@@ -18,7 +18,9 @@ data:
     data-ciphers AES-256-GCM
     cipher AES-256-GCM
     tls-server
-    ca /etc/openvpn/pki/ca.crt
+    # cert-manager TLS secrets have tls.crt + tls.key, not ca.crt.
+    # verify-client-cert none: this file is only required to exist.
+    ca /etc/openvpn/pki/tls.crt
     cert /etc/openvpn/pki/tls.crt
     key /etc/openvpn/pki/tls.key
     tls-crypt /etc/openvpn/tls-crypt/tls-crypt.key

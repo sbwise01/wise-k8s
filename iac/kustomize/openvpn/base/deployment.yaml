@@ -16,6 +16,9 @@ spec:
       labels:
         app: openvpn
     spec:
+      # Service openvpn-auth-oauth2 injects OPENVPN_AUTH_OAUTH2_* env;
+      # the sidecar treats unknown vars as a hard config error.
+      enableServiceLinks: false
       containers:
         - name: openvpn
           image: docker.io/theohbrothers/docker-openvpn:2.6.14-alpine-3.22@sha256:a243de7adcdabceff3114b205bb44da520af42267a46ad3c0e685fbeaec43210
@@ -103,9 +106,11 @@ spec:
         - name: pki
           secret:
             secretName: vpn-home-tls
+            defaultMode: 0600
         - name: tls-crypt
           secret:
             secretName: openvpn-tls-crypt
+            defaultMode: 0600
         - name: oidc
           secret:
             secretName: openvpn-oidc-client
