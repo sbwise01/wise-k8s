@@ -1,10 +1,10 @@
 # OpenVPN authenticated with Keycloak
 
-Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). README To Do **#2**.
+Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). Former README To Do **#2**.
 
-**Status:** Phase 0 **A–F locked**. PR 1–3 merged. **PR 3 LAN login works** (Tunnelblick + Keycloak SSO, VIP `192.168.40.216`). **PR 4:** WAN UDP 1194 + CNAME `vpn.home` → apex. Keycloak IdP is live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`.
+**Status:** Complete (2026-12-12). Phase 0 **A–F locked**. PR 1–4 merged and verified. **PR 5 skipped** (extra Keycloak users). Off-LAN Tunnelblick SSO to `vpn.home.bradandmarsha.com`; split tunnel to `192.168.40.0/24`; Kubernetes API reachable over the tunnel. Keycloak IdP is live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`.
 
-**README:** [To Do #2](../README.md)
+**README:** [To Do #2](../README.md) complete 2026-12-12.
 
 ---
 
@@ -63,7 +63,7 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | 11 | Out of scope (v1) | Site-to-site; full-tunnel default route; site-to-cloud; replacing kgateway; exposing Kubernetes API as the only goal; self-service client portal. |
 | 12 | Tunnel transport (**A**) | **UDP 1194**. Proved 2026-12-12 (see [UDP prove](#udp-prove-before-locking-a)). Not TCP. |
 | 13 | MetalLB VIP (**B**) | MetalLB **allocates** from `home-pool` (`192.168.40.216–234`, skip `.217`). No `loadBalancerIP` pin. PR 4 types the Service `EXTERNAL-IP` into TP-Link (VIP is not a DHCP client). |
-| 14 | Who may connect (**C**) | Realm role **`vpn`**, explicit grant. a-cruet users do not get VPN by default. PR 5 grants the role. |
+| 14 | Who may connect (**C**) | Realm role **`vpn`**, explicit grant. a-cruet users do not get VPN by default. User **brad** has it. Extra users (former PR 5) skipped for v1. |
 | 15 | Server TLS (**D**) | cert-manager **DNS-01** `Certificate` in namespace `openvpn` for `vpn.home.bradandmarsha.com`. Do not mount `gateway-home-tls`. tls-crypt stays SOPS. OpenVPN reloads on Secret rotation (PR 3). |
 | 16 | Client package (**E**) | **No `.ovpn` in git.** Profile shape in [Client profile](#client-profile-e). Real file (with tls-crypt) lives on the Mac / 1Password. |
 | 17 | Images (**F**) | Digest-pin `linux/amd64`. OpenVPN **2.6.14** `docker.io/theohbrothers/docker-openvpn:2.6.14-alpine-3.22@sha256:a243de7adcdabceff3114b205bb44da520af42267a46ad3c0e685fbeaec43210`. oauth2 **2.3.4** `ghcr.io/jkroepke/openvpn-auth-oauth2:2.3.4@sha256:2ad9b35a86dcad8d947b147981dee9e7b073591bbf37eec10ca66c06efa98e08`. No live `HelmRelease`. |
@@ -115,9 +115,9 @@ Without (4), Evaluate / live ID tokens have no `roles` claim. oauth2 `'vpn' in u
 
 Done 2026-12-12 for user `brad`.
 
-### PR 5
+### Extra users (PR 5 — skipped)
 
-Assign **`vpn`** to any additional users. Verify a realm user **without** `vpn` is denied a tunnel. Still console until a CR can own realm roles.
+Assign **`vpn`** to additional users when needed. A realm user **without** `vpn` is denied a tunnel. Still console until a CR can own realm roles. Not required for v1 (2026-12-12).
 
 ---
 
@@ -127,9 +127,9 @@ Not Git. **Advanced → NAT Forwarding → Port Forwarding**. Service Name is a 
 
 | When | Action |
 |------|--------|
-| After UDP prove | **Both** UDP rules deleted (done 2026-12-12). Standing WAN: **TCP 443 → `192.168.40.217` only**. |
-| **PR 3** | **No router change.** LAN test uses the MetalLB VIP, not WAN. |
-| **PR 4** | Recreate **one** UDP rule after `kubectl -n openvpn get svc openvpn` has `EXTERNAL-IP` in `192.168.40.216–234`, ≠ `.217`. Type the VIP; it is not a DHCP client. |
+| After UDP prove | **Both** UDP rules deleted (done 2026-12-12). Standing WAN then: **TCP 443 → `192.168.40.217` only**. |
+| **PR 3** | **No router change.** LAN test used the MetalLB VIP, not WAN. |
+| **PR 4 (done)** | Recreated **UDP 1194 → `192.168.40.216`**. Standing WAN: **TCP 443 → `.217`** and **UDP 1194 → `.216`**. Type the VIP; it is not a DHCP client. |
 
 PR 4 rule:
 
@@ -182,7 +182,7 @@ kubectl -n openvpn get secret openvpn-tls-crypt -o jsonpath='{.data.tls-crypt\.k
 
 Put that block in the local `.ovpn` / 1Password. Do not commit it.
 
-**PR 3 LAN (done):** `remote` was the OpenVPN Service EXTERNAL-IP (`192.168.40.216`). **PR 4:** switch `remote` to `vpn.home.bradandmarsha.com`. Keep `verify-x509-name vpn.home.bradandmarsha.com name`.
+**PR 3 LAN (done):** `remote` was the OpenVPN Service EXTERNAL-IP (`192.168.40.216`). **PR 4 (done):** `remote vpn.home.bradandmarsha.com`. Keep `verify-x509-name vpn.home.bradandmarsha.com name`.
 
 Working client: **Tunnelblick 4+** (OpenVPN 2.6/2.7 + webauth). OpenVPN Connect v3 (3.4.7 and 3.9.1) times out — no handshake on the VIP; treat as unsupported for this server until proven otherwise. `setenv CLIENT_CERT 0` is for Connect; Tunnelblick ignores it.
 
@@ -211,19 +211,17 @@ sso
 
 ---
 
-## PR series (after this plan merges)
+## PR series
 
-Each row is merge → Flux reconcile → verify, one change at a time.
+Each row was merge → Flux reconcile → verify, one change at a time.
 
 | PR | What | Verify |
 |----|------|--------|
 | **1** | This plan; README To Do **#2** points here | Docs only — merged |
 | **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Merged — client Ready; HTTPS TLS OK; oauth2 was 503 |
 | **3** | OpenVPN + openvpn-auth-oauth2, LAN only. **No WAN DNAT.** Keycloak: role `vpn`, dedicated mapper claim `roles` on ID token | Merged — Tunnelblick LAN SSO; VIP `192.168.40.216`; `ping 10.8.0.1` |
-| **4 (this)** | TP-Link **UDP 1194 → `192.168.40.216`** (table above); Service annotations **CNAME `vpn.home` → apex** (this PR) | `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; off-LAN Tunnelblick `remote vpn.home…` |
-| **5** | Additional users with realm role `vpn` | User without role denied; user with role gets a tunnel |
-
-Do not add WAN UDP 1194 until this PR’s Service is live and `dig` shows the CNAME (or add the router rule the same day as merge — VIP is already `192.168.40.216`).
+| **4** | TP-Link **UDP 1194 → `192.168.40.216`**; Service annotations **CNAME `vpn.home` → apex** | Merged — CNAME `home.bradandmarsha.com.`; off-LAN Tunnelblick from second ISP; oauth2 user `brad`; tun `10.8.0.2`; Kubernetes API over split tunnel |
+| **5** | Additional users with realm role `vpn` | **Skipped** — not required for v1; grant later when needed |
 
 ---
 
@@ -237,7 +235,7 @@ All of A–F are in [Locked decisions](#locked-decisions).
 - [x] Server cert source (D) — cert-manager DNS-01 in `openvpn` ns
 - [x] Client package (E) — **no `.ovpn` in git**; Mac / 1Password
 - [x] Upstream image/chart + digest pin (F) — OpenVPN 2.6.14 + oauth2 2.3.4 amd64 digests in Deployment
-- [x] **UDP prove** ([below](#udp-prove-before-locking-a)) — both stages passed from off-LAN; cluster `udp-prove` deleted; **both TP-Link UDP rules dropped** (recreate 1194 in PR 4)
+- [x] **UDP prove** ([below](#udp-prove-before-locking-a)) — both stages passed from off-LAN; cluster `udp-prove` deleted; **both TP-Link UDP rules dropped** (PR 4 recreated 1194)
 
 ---
 
@@ -254,7 +252,7 @@ The TP-Link AX3000 UI can create a UDP virtual server. That is **not** evidence.
 | 1 | Second-ISP Mac `74.244.25.226` → WAN `154.36.227.126` UDP **41194** and **1194** | Both datagrams received on **wise-k8s-13** (`192.168.40.208`) |
 | 2 | EC2 `18.222.79.230` → WAN UDP **1194** | Packet received on MetalLB VIP **`192.168.40.216`** and `udp-prove` pod (`socat` `UDP4-LISTEN`; plain `UDP-LISTEN` failed on netshoot v0.13) |
 
-After the prove: `kubectl delete ns udp-prove`; **both** TP-Link UDP rules (**1194** and **41194**) dropped. Standing WAN forwards are TCP **443** → `.217` only. **PR 4** recreates **UDP 1194 → OpenVPN Service EXTERNAL-IP** (type the VIP; it will not appear in TP-Link connected devices). Do not recreate 41194 unless A is re-proved.
+After the prove: `kubectl delete ns udp-prove`; **both** TP-Link UDP rules (**1194** and **41194**) dropped. Standing WAN forwards were then TCP **443** → `.217` only. **PR 4** recreated **UDP 1194 → OpenVPN Service EXTERNAL-IP** (type the VIP; it will not appear in TP-Link connected devices). Do not recreate 41194 unless A is re-proved.
 
 Use **two ports** so an ISP filter on 1194 is visible:
 
@@ -329,7 +327,7 @@ kubectl -n udp-prove logs echo
 kubectl delete ns udp-prove
 ```
 
-Delete **both** TP-Link UDP rules. Recreate **1194 → OpenVPN VIP** in PR 4 only (server already listening). Do not leave `udp-prove` or a dangling 1194 forward to a reclaimed VIP.
+Delete **both** TP-Link UDP rules. PR 4 recreated **1194 → OpenVPN VIP** only (server already listening). Do not leave `udp-prove` or a dangling 1194 forward to a reclaimed VIP.
 
 ---
 
@@ -346,15 +344,17 @@ Delete **both** TP-Link UDP rules. Recreate **1194 → OpenVPN VIP** in PR 4 onl
 
 ---
 
-## Verify (after PR 3+)
+## Verify (done)
 
 ```bash
 kubectl -n openvpn get deploy,svc,pods,certificate
 kubectl -n openvpn get svc openvpn   # EXTERNAL-IP in 192.168.40.216-234, ≠ .217
 kubectl -n kgateway-system get httproute -A | grep vpn
 curl -sI https://vpn-auth.home.bradandmarsha.com/   # not 503 once oauth2 is up
-# Console: role vpn + default scope roles (table above), then LAN .ovpn to the VIP:
-ping 192.168.40.217
 ```
 
-Off-LAN verify (PR 4): TP-Link UDP 1194 → `192.168.40.216`; `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; Tunnelblick `remote vpn.home.bradandmarsha.com`.
+**LAN (PR 3, 2026-12-12):** Tunnelblick + Keycloak SSO to VIP `192.168.40.216`; `ping 10.8.0.1`.
+
+**Off-LAN (PR 4, 2026-12-12):** TP-Link UDP 1194 → `192.168.40.216`; `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; Tunnelblick `remote vpn.home.bradandmarsha.com` from second ISP (`74.244.25.226`); oauth2 user `brad`; tun `10.8.0.2`; Kubernetes API over the split tunnel. ICMP to `.217` is not a prove (VIP does not answer ping); HTTP to envoy on `.217` did.
+
+OpenVPN Connect v3 remains unsupported (timeout, no handshake).
