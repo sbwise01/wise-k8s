@@ -134,7 +134,85 @@ Checklist:
 - [ ] Server cert source (D)
 - [ ] Single shared `.ovpn` vs per-user (E)
 - [ ] Upstream image/chart + digest pin (F)
-- [ ] Confirm home router can DNAT **UDP** (today WAN is TCP 443 only)
+- [ ] **UDP prove** ([below](#udp-prove-before-locking-a)) — do not lock A until both stages pass from LTE
+
+---
+
+## UDP prove (before locking A)
+
+The TP-Link AX3000 UI can create a UDP virtual server. That is **not** evidence. Prove packets: router Status WAN IP is public, a listener sees the datagram, **from LTE** (Wi‑Fi off). Hairpin from LAN to the WAN IP does not count.
+
+Use **two ports** so an ISP filter on 1194 is visible:
+
+| Port | Why |
+|------|-----|
+| UDP **41194** | Unlikely to be blocked. If this fails, the forward/NAT path is broken. |
+| UDP **1194** | The OpenVPN port. If 41194 works and 1194 does not, ISP is filtering 1194 → lock A as TCP on a **second** VIP, not UDP. |
+
+Delete the listener and both TP-Link rules after the test. This is not a GitOps app.
+
+### Stage 1 — router + ISP (node LAN IP)
+
+Proves DNAT to a real interface. Internal IP in TP-Link = a node address (for example `wise-k8s-13`).
+
+On the node (or `kubectl debug`):
+
+```bash
+# public WAN (must match router Status, not 10/8 172.16/12 192.168/16)
+curl -4s https://ifconfig.me; echo
+
+sudo tcpdump -ni any -n udp port 41194 or udp port 1194
+# other terminal:
+nc -ul -p 41194
+# and/or: nc -ul -p 1194
+```
+
+TP-Link: **Advanced → NAT Forwarding → Port Forwarding → Add**
+
+| Field | 41194 rule | 1194 rule |
+|-------|------------|-----------|
+| Device IP / Internal IP | node LAN IP | same |
+| External Port | 41194 | 1194 |
+| Internal Port | 41194 | 1194 |
+| Protocol | **UDP** | **UDP** |
+
+From a phone on **LTE** (Termux or a VPS):
+
+```bash
+WAN=$(curl -4s https://ifconfig.me)   # must be the homelab WAN A
+echo prove-41194 | nc -u -w2 "$WAN" 41194
+echo prove-1194  | nc -u -w2 "$WAN" 1194
+```
+
+**Pass:** tcpdump and `nc` show `prove-*`. **Fail 41194:** stop; modem double-NAT or WAN is not public. **Fail 1194 only:** ISP port filter.
+
+### Stage 2 — MetalLB VIP (the OpenVPN path)
+
+Proves the router will forward to an IP that is **not** a DHCP client (MetalLB ARP). Skip until Stage 1 passes.
+
+```bash
+kubectl create ns udp-prove
+kubectl -n udp-prove run echo --image=nicolaka/netshoot:v0.13 --restart=Never \
+  --command -- socat -u UDP-LISTEN:1194,fork STDOUT
+kubectl -n udp-prove expose pod echo --name=echo --port=1194 --protocol=UDP --type=LoadBalancer
+kubectl -n udp-prove annotate svc echo metallb.io/address-pool=home-pool
+kubectl -n udp-prove get svc echo -w   # wait for EXTERNAL-IP in 192.168.40.216-234, ≠ .217
+```
+
+Point the TP-Link **1194** rule Internal IP at that **EXTERNAL-IP**. Repeat the LTE `nc` to WAN:1194. On a node:
+
+```bash
+sudo tcpdump -ni any -n udp port 1194
+kubectl -n udp-prove logs echo
+```
+
+**Pass:** packet hits the VIP **and** the pod. Then lock A = UDP 1194. Change the TP-Link Internal IP to the eventual OpenVPN Service VIP in PR 4; do not leave `udp-prove` in the cluster.
+
+```bash
+kubectl delete ns udp-prove
+```
+
+Remove the 41194 rule. Leave 1194 only after OpenVPN is listening (PR 4), or delete it until then.
 
 ---
 
@@ -142,7 +220,7 @@ Checklist:
 
 | Risk | Mitigation |
 |------|------------|
-| WAN UDP blocked or not forwarded | LAN-first (PR 3); TCP 443 on a **second** VIP only if UDP is proven dead |
+| WAN UDP blocked or not forwarded | [UDP prove](#udp-prove-before-locking-a) before locking A; TCP on a **second** VIP only if 41194 or 1194 fails from LTE |
 | Privileged tun pod | Dedicated namespace, no extra RBAC, NetworkPolicy if the cluster already uses them |
 | OIDC cookie / header size | Already solved on `gateway-public` (`maxRequestHeadersKb: 128`) |
 | Keycloak down ⇒ no new VPN logins | Existing tunnels keep working until renegotiation; treat Keycloak HA as a later KEYCLOAK.md phase, not a blocker for v1 VPN |
