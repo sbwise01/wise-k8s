@@ -1,0 +1,17 @@
+# Placeholder ClusterIP for the vpn-auth HTTPRoute backend.
+# PR 3 attaches openvpn-auth-oauth2 pods (default listen :9000). Empty
+# endpoints until then — HTTPS TLS is on gateway-public; requests 503.
+apiVersion: v1
+kind: Service
+metadata:
+  name: openvpn-auth-oauth2
+  namespace: openvpn
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+  selector:
+    app: openvpn-auth-oauth2

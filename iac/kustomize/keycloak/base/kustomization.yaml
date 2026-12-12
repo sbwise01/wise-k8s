@@ -9,8 +9,10 @@ resources:
   - realm-import.yaml
   - oidc-client-acruet.yaml
   - oidc-client-acruet-admin.yaml
+  - oidc-client-openvpn.yaml
   - secrets/acruet-oidc-client.yaml
   - secrets/acruet-admin-oidc-client.yaml
+  - secrets/openvpn-oidc-client.yaml
   - secrets/keycloak-admin.yaml
   - secrets/keycloak-smtp.yaml
 

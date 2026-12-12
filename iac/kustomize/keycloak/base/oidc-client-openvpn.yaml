@@ -1,0 +1,23 @@
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: openvpn
+  namespace: keycloak
+spec:
+  keycloakCRName: keycloak
+  realm: wise-k8s
+  client:
+    displayName: OpenVPN
+    description: Browser SSO for OpenVPN (openvpn-auth-oauth2 authorization code flow)
+    enabled: true
+    loginFlows:
+      - STANDARD
+    redirectUris:
+      - https://vpn-auth.home.bradandmarsha.com/oauth2/callback
+    webOrigins:
+      - https://vpn-auth.home.bradandmarsha.com
+    auth:
+      method: client-secret
+      secretRef:
+        name: openvpn-oidc-client
+        key: client-secret

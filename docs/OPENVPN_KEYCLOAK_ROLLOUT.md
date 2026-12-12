@@ -2,7 +2,7 @@
 
 Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). README To Do **#2**.
 
-**Status:** Draft plan. Phase 0 **A–F locked** (2026-12-12). Manifests wait until this plan merges. Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
+**Status:** Phase 0 **A–F locked**. Plan merged. **PR 2:** Keycloak client `openvpn` + `vpn-auth` HTTPRoute (oauth2 503 until PR 3). Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
 
 **README:** [To Do #2](../README.md)
 
@@ -132,13 +132,13 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 
 | PR | What | Verify |
 |----|------|--------|
-| **1 (this)** | This plan; README To Do **#2** points here | Docs only |
-| **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Client appears in realm; `https://vpn-auth.home.bradandmarsha.com` TLS OK (oauth2 may 404 until PR 3) |
+| **1** | This plan; README To Do **#2** points here | Docs only — merged |
+| **2 (this)** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Client appears in realm; `https://vpn-auth.home.bradandmarsha.com` TLS OK (oauth2 503 until PR 3) |
 | **3** | OpenVPN + openvpn-auth-oauth2, LAN-only test (no WAN DNAT yet) | From LAN: connect with profile aimed at MetalLB VIP; Keycloak login; ping a LAN host |
 | **4** | Recreate home-router **UDP 1194 → OpenVPN VIP** (prove rules were deleted); DNS `vpn.home…` A → WAN | From off-LAN: same connect path |
 | **5** | Realm role `vpn` + first real user | User without role is rejected; user with role gets a tunnel |
 
-Do not start PRs 2+ until this plan merges.
+Do not start PRs 3+ until PR 2 merges and the Keycloak client is Ready.
 
 ---
 

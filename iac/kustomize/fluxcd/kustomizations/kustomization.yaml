@@ -19,6 +19,7 @@ resources:
   - lets-encrypt.yaml
   - media.yaml
   - metal-lb.yaml
+  - openvpn.yaml
   - plex.yaml
   - plex-cnpg.yaml
   - pod-identity-webhook.yaml
