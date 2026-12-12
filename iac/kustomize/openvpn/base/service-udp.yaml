@@ -5,6 +5,10 @@ metadata:
   namespace: openvpn
   annotations:
     metallb.io/address-pool: home-pool
+    # CNAME → apex (WAN A via route53-ddns). Do not omit target: that would
+    # publish A → MetalLB VIP, which is private.
+    external-dns.alpha.kubernetes.io/hostname: vpn.home.bradandmarsha.com
+    external-dns.alpha.kubernetes.io/target: home.bradandmarsha.com
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local

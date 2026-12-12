@@ -2,7 +2,7 @@
 
 Remote access into the homelab LAN with **OpenVPN**, users signed in through the existing **Keycloak** realm (`wise-k8s` at `auth.home.bradandmarsha.com`). README To Do **#2**.
 
-**Status:** Phase 0 **A–F locked**. Plan merged. PR 2 merged. **PR 3:** OpenVPN + openvpn-auth-oauth2 (LAN only). Keycloak IdP is already live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`. WAN UDP forwards are **not** left in place after the prove; recreate **UDP 1194 → OpenVPN VIP** in PR 4.
+**Status:** Phase 0 **A–F locked**. PR 1–3 merged. **PR 3 LAN login works** (Tunnelblick + Keycloak SSO, VIP `192.168.40.216`). **PR 4:** WAN UDP 1194 + CNAME `vpn.home` → apex. Keycloak IdP is live ([`KEYCLOAK.md`](KEYCLOAK.md)). Public HTTPS edge is kgateway ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)); OpenVPN is **not** HTTP and does not ride `HTTPRoute`.
 
 **README:** [To Do #2](../README.md)
 
@@ -102,15 +102,18 @@ Do not ship the VPN server before the OIDC client exists (Keycloak login would 4
 
 `KeycloakOIDCClient` does not express realm roles, user-role mapping, or default client scopes ([KEYCLOAK.md](KEYCLOAK.md) Phase 5.1 — same gap as `acruet` + `roles`). Do **not** re-import realm `wise-k8s`.
 
-### Before PR 3 LAN login (blocking)
+### Before LAN login (blocking)
 
 | Step | Console |
 |------|---------|
 | 1 | Realm **`wise-k8s`** → Realm roles → Create role **`vpn`** |
 | 2 | Users → (your user) → Role mapping → assign **`vpn`** |
-| 3 | Clients → **`openvpn`** → Client scopes → Default → add **`roles`** |
+| 3 | Clients → **`openvpn`** → Client scopes: built-in scope **`roles`** Assigned type **Default** (already true for this client) |
+| 4 | Clients → **`openvpn`** → Client scopes → **`openvpn-dedicated`** → Mappers → **User Realm Role**. Token Claim Name **`roles`**, Multivalued On, **Add to ID token** On. **Scope** tab: **Full scope allowed** On (or assign realm role `vpn` explicitly) |
 
-Without (3), the ID token often has no `roles` claim and `'vpn' in user.roles` fails even when (2) is done. MFA is already on the realm browser flow — no extra client MFA.
+Without (4), Evaluate / live ID tokens have no `roles` claim. oauth2 `'vpn' in user.roles` then denies after a successful Keycloak login (Access denied). MFA is already on the realm browser flow — no extra client MFA.
+
+Done 2026-12-12 for user `brad`.
 
 ### PR 5
 
@@ -179,7 +182,9 @@ kubectl -n openvpn get secret openvpn-tls-crypt -o jsonpath='{.data.tls-crypt\.k
 
 Put that block in the local `.ovpn` / 1Password. Do not commit it.
 
-**PR 3 LAN:** set `remote` to the OpenVPN Service EXTERNAL-IP (UDP 1194). Keep `verify-x509-name vpn.home.bradandmarsha.com name`. **PR 4:** switch `remote` to `vpn.home.bradandmarsha.com`.
+**PR 3 LAN (done):** `remote` was the OpenVPN Service EXTERNAL-IP (`192.168.40.216`). **PR 4:** switch `remote` to `vpn.home.bradandmarsha.com`. Keep `verify-x509-name vpn.home.bradandmarsha.com name`.
+
+Working client: **Tunnelblick 4+** (OpenVPN 2.6/2.7 + webauth). OpenVPN Connect v3 (3.4.7 and 3.9.1) times out — no handshake on the VIP; treat as unsupported for this server until proven otherwise. `setenv CLIENT_CERT 0` is for Connect; Tunnelblick ignores it.
 
 ```ovpn
 client
@@ -191,6 +196,7 @@ explicit-exit-notify 1
 data-ciphers AES-256-GCM
 verify-x509-name vpn.home.bradandmarsha.com name
 setenv IV_SSO webauth
+setenv CLIENT_CERT 0
 <auth-user-pass>
 sso
 sso
@@ -213,11 +219,11 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 |----|------|--------|
 | **1** | This plan; README To Do **#2** points here | Docs only — merged |
 | **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Merged — client Ready; HTTPS TLS OK; oauth2 was 503 |
-| **3 (this)** | OpenVPN + openvpn-auth-oauth2, LAN only. **No WAN DNAT.** Keycloak console: role `vpn`, assign to you, client default scope `roles` | Pods Ready; LB VIP in `home-pool`; LAN `.ovpn` to VIP; browser SSO; ping `192.168.40.217` |
-| **4** | TP-Link **UDP 1194 → OpenVPN VIP** (table above); Service annotations **CNAME `vpn.home` → apex** (external-dns) | `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; off-LAN `remote vpn.home…` |
+| **3** | OpenVPN + openvpn-auth-oauth2, LAN only. **No WAN DNAT.** Keycloak: role `vpn`, dedicated mapper claim `roles` on ID token | Merged — Tunnelblick LAN SSO; VIP `192.168.40.216`; `ping 10.8.0.1` |
+| **4 (this)** | TP-Link **UDP 1194 → `192.168.40.216`** (table above); Service annotations **CNAME `vpn.home` → apex** (this PR) | `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; off-LAN Tunnelblick `remote vpn.home…` |
 | **5** | Additional users with realm role `vpn` | User without role denied; user with role gets a tunnel |
 
-Do not start PR 4 until PR 3 LAN login works. Do not add WAN UDP 1194 during PR 3.
+Do not add WAN UDP 1194 until this PR’s Service is live and `dig` shows the CNAME (or add the router rule the same day as merge — VIP is already `192.168.40.216`).
 
 ---
 
@@ -351,4 +357,4 @@ curl -sI https://vpn-auth.home.bradandmarsha.com/   # not 503 once oauth2 is up
 ping 192.168.40.217
 ```
 
-Off-LAN verify waits for PR 4 (router UDP DNAT + Service CNAME `vpn.home` → apex).
+Off-LAN verify (PR 4): TP-Link UDP 1194 → `192.168.40.216`; `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; Tunnelblick `remote vpn.home.bradandmarsha.com`.
