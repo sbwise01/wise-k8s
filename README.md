@@ -8,4 +8,4 @@ Repository to house manifests and applications hosted in the wise-k8s homelab
 
 1. Replace custom cronjobs with generalized reflector implementation
 2. OpenVPN authenticated with Keycloak solution — plan: [`docs/OPENVPN_KEYCLOAK_ROLLOUT.md`](docs/OPENVPN_KEYCLOAK_ROLLOUT.md)
-3. Coding-agent AWS CLI: use Brad’s named profile `sbwise` (default credentials are empty; SOPS/`alias/sops` and other AWS CLI need that profile)
+3. Dedicated AWS identity for the coding agent — not Brad’s user profile — for SOPS/`alias/sops` and other protected AWS APIs
