@@ -77,7 +77,7 @@ kgateway cannot terminate OpenVPN. Do not put UDP 1194 on `gateway-public` (`.21
 | Namespace | `openvpn` |
 | Keycloak client ID | `openvpn` (confidential, standard flow) |
 | Callback hostname | `vpn-auth.home.bradandmarsha.com` |
-| VPN DNS name (docs / profile `remote`) | `vpn.home.bradandmarsha.com` — **A record to WAN IP** (UDP is not a CNAME-to-apex HTTP path). Do not point this at `gateway-public`. |
+| VPN DNS name (docs / profile `remote`) | `vpn.home.bradandmarsha.com` — **CNAME → apex** via external-dns on the OpenVPN **Service** (same as other public names). Do **not** add an HTTPRoute for `vpn.home` on `gateway-public`. |
 | Public HTTPS | HTTPRoute → `gateway-public` `sectionName: https-wildcard` |
 | Git layout | `iac/kustomize/openvpn/` (base + overlay), Keycloak client next to the other `KeycloakOIDCClient`s |
 | Flux | New `Kustomization` `openvpn` with `dependsOn: kgateway` (callback route) and implicit Keycloak (OIDC must exist first — expand client before server) |
@@ -140,6 +140,31 @@ PR 4 rule:
 
 Do **not** recreate 41194. Leave **HTTPS** 443 → `.217`. If the ISP modem also NATs, forward UDP 1194 there too.
 
+### DNS for `vpn.home.bradandmarsha.com` (manifests, PR 4)
+
+This is **not** a hand-typed Route53 A to today’s WAN IP. That would go stale when [route53-ddns](https://github.com/sbwise01/wise-k8s/blob/main/iac/kustomize/route53-ddns/base/route53-ddns.yaml) updates the apex.
+
+How public names work today ([`GATEWAY_API_ROLLOUT.md`](GATEWAY_API_ROLLOUT.md)):
+
+| Name | GitOps source | Record |
+|------|----------------|--------|
+| `home.bradandmarsha.com` | `route53-ddns` Deployment | **A → current WAN** |
+| `auth.home…`, `vpn-auth.home…`, flask, … | HTTPRoute on `gateway-public` (`external-dns.alpha.kubernetes.io/target: home.bradandmarsha.com` on the Gateway) | **CNAME → apex** (resolves to that WAN A) |
+| Internal `*.home…` | HTTPRoute on `gateway-internal` (no target) | **A → `.236`** |
+
+`vpn.home` is UDP, so it must **not** be an HTTPRoute on `gateway-public` (that would publish HTTPS to kgateway and invite Chrome coalescing). external-dns already has `--source=service`. PR 4 annotates the OpenVPN LoadBalancer Service:
+
+```yaml
+metadata:
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: vpn.home.bradandmarsha.com
+    external-dns.alpha.kubernetes.io/target: home.bradandmarsha.com
+```
+
+That publishes **CNAME → apex**, same IPv4 as every other public hostname, without pinning a WAN address in git. Without `target`, `--source=service` would publish **A → MetalLB VIP** (`192.168.40.x`), which is useless off-LAN.
+
+Do **not** git an `A` to `154.36.227.126` (or whatever WAN is this week).
+
 ---
 
 ## Client profile (E)
@@ -189,7 +214,7 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 | **1** | This plan; README To Do **#2** points here | Docs only — merged |
 | **2** | Keycloak client `openvpn` + SOPS secret + `vpn-auth` HTTPRoute | Merged — client Ready; HTTPS TLS OK; oauth2 was 503 |
 | **3 (this)** | OpenVPN + openvpn-auth-oauth2, LAN only. **No WAN DNAT.** Keycloak console: role `vpn`, assign to you, client default scope `roles` | Pods Ready; LB VIP in `home-pool`; LAN `.ovpn` to VIP; browser SSO; ping `192.168.40.217` |
-| **4** | TP-Link **UDP 1194 → OpenVPN VIP** (table above); DNS `vpn.home…` **A → WAN** | Off-LAN connect with `remote vpn.home.bradandmarsha.com` |
+| **4** | TP-Link **UDP 1194 → OpenVPN VIP** (table above); Service annotations **CNAME `vpn.home` → apex** (external-dns) | `dig +short CNAME vpn.home.bradandmarsha.com` → `home.bradandmarsha.com.`; off-LAN `remote vpn.home…` |
 | **5** | Additional users with realm role `vpn` | User without role denied; user with role gets a tunnel |
 
 Do not start PR 4 until PR 3 LAN login works. Do not add WAN UDP 1194 during PR 3.
@@ -310,7 +335,8 @@ Delete **both** TP-Link UDP rules. Recreate **1194 → OpenVPN VIP** in PR 4 onl
 | Privileged tun pod | Dedicated namespace, no extra RBAC, NetworkPolicy if the cluster already uses them |
 | OIDC cookie / header size | Already solved on `gateway-public` (`maxRequestHeadersKb: 128`) |
 | Keycloak down ⇒ no new VPN logins | Existing tunnels keep working until renegotiation; treat Keycloak HA as a later KEYCLOAK.md phase, not a blocker for v1 VPN |
-| Split-brain if `vpn.home…` is a CNAME to apex used for HTTPS coalescing | Use a **WAN A record** for the UDP endpoint; keep `vpn-auth.home…` as CNAME like other HTTP apps |
+| `vpn.home` HTTPRoute on `gateway-public` | UDP hostname is **Service** CNAME→apex, not an HTTPRoute; `vpn-auth.home…` stays the only VPN HTTPRoute |
+| Git-pinned A to a WAN IP | Stale when DDNS moves the apex; CNAME→apex follows `route53-ddns` |
 
 ---
 
@@ -325,4 +351,4 @@ curl -sI https://vpn-auth.home.bradandmarsha.com/   # not 503 once oauth2 is up
 ping 192.168.40.217
 ```
 
-Off-LAN verify waits for PR 4 (router UDP DNAT + `vpn.home` A record).
+Off-LAN verify waits for PR 4 (router UDP DNAT + Service CNAME `vpn.home` → apex).
