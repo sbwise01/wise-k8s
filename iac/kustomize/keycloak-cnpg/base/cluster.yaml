@@ -32,6 +32,10 @@ spec:
       prometheus.io/scrape: "true"
       prometheus.io/port: "9187"
       prometheus.io/path: "/metrics"
+      # Allow Reflector to copy keycloak-db-app into ns keycloak. Do not set
+      # reflection-auto-* (would also copy superuser / replication secrets).
+      reflector.v1.k8s.emberstack.com/reflection-allowed: "true"
+      reflector.v1.k8s.emberstack.com/reflection-allowed-namespaces: "keycloak"
 
   resources:
     requests:

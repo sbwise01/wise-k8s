@@ -221,8 +221,8 @@ Add `iac/kustomize/fluxcd/kustomizations/keycloak-cnpg.yaml` referencing `./iac/
 |------|------|--------|
 | Operator | `iac/kustomize/keycloak-operator/` | Upstream `keycloak-k8s-resources` **26.7.0** cluster-wide install in `keycloak-operator` namespace |
 | Keycloak CR | `iac/kustomize/keycloak/` | `Keycloak` CR in `keycloak` namespace — **1 replica**, ingress disabled |
-| DB credentials | `keycloak/base/db-credentials-sync.yaml` | Bootstrap Job + CronJob mirrors `keycloak-db-app` from `keycloak-cnpg` → `keycloak` (operator requires same-namespace secrets) |
-| Flux | `keycloak-operator.yaml`, `keycloak.yaml` | `keycloak` depends on `keycloak-cnpg` + `keycloak-operator` |
+| DB credentials | `keycloak/base/db-app-mirror.yaml` | Reflector dest stub `reflects: keycloak-cnpg/keycloak-db-app`. Source allowed via CNPG `inheritedMetadata` ([`REFLECTOR_ROLLOUT.md`](REFLECTOR_ROLLOUT.md) PR 3). |
+| Flux | `keycloak-operator.yaml`, `keycloak.yaml` | `keycloak` depends on `keycloak-cnpg` + `keycloak-operator` + `kgateway` + `reflector` |
 
 **Keycloak CR highlights (Phase 2):**
 
@@ -233,7 +233,7 @@ Add `iac/kustomize/fluxcd/kustomizations/keycloak-cnpg.yaml` referencing `./iac/
 
 ### Cross-namespace DB secret
 
-CNPG creates `keycloak-db-app` in `keycloak-cnpg`. The Keycloak Operator reads `usernameSecret` / `passwordSecret` from the Keycloak CR namespace only. Until a reflector or ExternalSecrets pattern is adopted cluster-wide, a small sync Job (bootstrap) + CronJob (every 5m, password rotation) copies the secret into `keycloak`.
+CNPG creates `keycloak-db-app` in `keycloak-cnpg`. The Keycloak Operator reads `usernameSecret` / `passwordSecret` from the Keycloak CR namespace only. Reflector copies `.data` into a dest stub in `keycloak` (`reflects: keycloak-cnpg/keycloak-db-app`). Source `reflection-allowed` / `reflection-allowed-namespaces: keycloak` live on the CNPG Cluster `inheritedMetadata` (not auto-mirror). See [`REFLECTOR_ROLLOUT.md`](REFLECTOR_ROLLOUT.md).
 
 ### Verify
 
@@ -241,7 +241,7 @@ CNPG creates `keycloak-db-app` in `keycloak-cnpg`. The Keycloak Operator reads `
 flux get kustomizations keycloak-operator keycloak
 kubectl -n keycloak-operator get deployment
 kubectl -n keycloak get keycloak,pods,secret keycloak-db-app
-kubectl -n keycloak get job keycloak-db-credentials-sync-bootstrap
+kubectl -n keycloak get secret keycloak-db-app -o jsonpath='{.metadata.annotations}{"\n"}'
 kubectl -n keycloak port-forward svc/keycloak-service 8080:8080
 # Open http://localhost:8080 — admin console loads
 # Admin password: kubectl -n keycloak get secret keycloak-initial-admin -o jsonpath='{.data.password}' | base64 -d; echo
@@ -270,7 +270,7 @@ Verified 2026-07-11:
 ### Gotchas
 
 - Wrong JDBC URL or SSL mode → Keycloak CrashLoop; test URI from a toolbox pod first.
-- Bootstrap Job must complete before Keycloak can connect — if pods CrashLoop, check `keycloak-db-app` exists in `keycloak` namespace.
+- Dest `keycloak-db-app` in `keycloak` must exist and stay in sync via Reflector — if pods CrashLoop, check the dest has `reflected-version` and the same keys as `keycloak-cnpg`.
 - Do not expose admin console publicly until Phase 4 hardening.
 
 ---

@@ -4,7 +4,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - httproute.yaml
-  - db-credentials-sync.yaml
+  - db-app-mirror.yaml
   - keycloak.yaml
   - realm-import.yaml
   - oidc-client-acruet.yaml
