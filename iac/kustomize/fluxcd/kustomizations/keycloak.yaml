@@ -24,3 +24,4 @@ spec:
     - name: keycloak-cnpg
     - name: keycloak-operator
     - name: kgateway
+    - name: reflector
