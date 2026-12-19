@@ -4,7 +4,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - admin-ops-cron.yaml
-  - db-credentials-sync.yaml
+  - db-app-mirror.yaml
   - deployment-user.yaml
   - deployment-admin.yaml
   - httproute-user.yaml
