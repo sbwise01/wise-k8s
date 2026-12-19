@@ -2,7 +2,7 @@
 
 Cross-namespace Secret copies today are hand-rolled Jobs + CronJobs. Replace them with **[emberstack Reflector](https://github.com/emberstack/kubernetes-reflector)** so a source Secret update is mirrored immediately, without per-app RBAC and `alpine/k8s` kubectl loops. README To Do **#1**.
 
-**Status:** PR 1–2 merged. **PR 3 (this):** Keycloak `keycloak-db-app` via Reflector. a-cruet and OpenVPN CronJobs still copy.
+**Status:** PR 1–3 merged. **PR 4 (this):** a-cruet `acruet-db-app` via Reflector. OpenVPN CronJob still copies.
 
 **README:** [To Do #1](../README.md)
 
@@ -15,7 +15,7 @@ Three copies exist, all the same idea (read Secret in namespace A, `kubectl appl
 | Source | Destination | Today |
 |--------|-------------|--------|
 | `keycloak-db-app` (`keycloak-cnpg`) | `keycloak` | Reflector dest `reflects` ([`KEYCLOAK.md`](KEYCLOAK.md)) |
-| `acruet-db-app` (`acruet-cnpg`) | `acruet` | Job + CronJob every 5m |
+| `acruet-db-app` (`acruet-cnpg`) | `acruet` | Reflector dest `reflects` |
 | `openvpn-oidc-client` (`keycloak`) | `openvpn` | Bootstrap Job + CronJob every 15m |
 
 Reflector watches annotated Secrets/ConfigMaps and copies `data` into mirrors. That matches the To Do. **ExternalSecrets / ESO** is a different product (external APIs, ClusterSecretStore). Out of scope.
@@ -114,8 +114,8 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 |----|------|--------|
 | **1** | This plan; README To Do **#1** points here | Docs only — merged |
 | **2** | Vendor chart **10.0.81** into `iac/kustomize/reflector/`, overlay, Flux `Kustomization` `reflector` | Merged — 1/1 Running |
-| **3 (this)** | Keycloak: CNPG `inheritedMetadata` + dest stub in `keycloak`; remove `db-credentials-sync.yaml`; `dependsOn: reflector`; update [`KEYCLOAK.md`](KEYCLOAK.md) | Dest has `reflected-version`; no `keycloak-db-credentials-sync` CronJob; Keycloak Ready; admin console still loads |
-| **4** | a-cruet: same for `acruet-db-app` | Dest has `reflected-version`; no `acruet-db-credentials-sync`; user + admin Deployments Ready |
+| **3** | Keycloak: CNPG `inheritedMetadata` + dest stub in `keycloak`; remove `db-credentials-sync.yaml`; `dependsOn: reflector`; update [`KEYCLOAK.md`](KEYCLOAK.md) | Merged — dest `reflected-version`; CronJob gone; Keycloak Ready |
+| **4 (this)** | a-cruet: same for `acruet-db-app` | Dest has `reflected-version`; no `acruet-db-credentials-sync`; user + admin Deployments Ready |
 | **5** | OpenVPN: annotate SOPS `openvpn-oidc-client`; dest stub in `openvpn`; drop OIDC CronJob + OIDC copy from bootstrap; keep tls-crypt/cookie Job | Dest has `reflected-version`; no `openvpn-oidc-secret-sync`; oauth2 sidecar Ready |
 
 Vendor command (record digest in comments):

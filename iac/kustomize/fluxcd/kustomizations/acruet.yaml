@@ -23,3 +23,4 @@ spec:
   dependsOn:
     - name: acruet-cnpg
     - name: kgateway
+    - name: reflector
