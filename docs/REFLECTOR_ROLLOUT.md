@@ -1,10 +1,10 @@
 # Reflector (replace secret-copy CronJobs)
 
-Cross-namespace Secret copies today are hand-rolled Jobs + CronJobs. Replace them with **[emberstack Reflector](https://github.com/emberstack/kubernetes-reflector)** so a source Secret update is mirrored immediately, without per-app RBAC and `alpine/k8s` kubectl loops. README To Do **#1**.
+Cross-namespace Secret copies today are hand-rolled Jobs + CronJobs. Replace them with **[emberstack Reflector](https://github.com/emberstack/kubernetes-reflector)** so a source Secret update is mirrored immediately, without per-app RBAC and `alpine/k8s` kubectl loops. Former README To Do **#1**.
 
-**Status:** PR 1–3 merged. **PR 4 (this):** a-cruet `acruet-db-app` via Reflector. OpenVPN CronJob still copies.
+**Status:** Complete (2026-12-19). PR 1–5 merged. All three secret copies use Reflector dest `reflects`. OpenVPN tls-crypt / oauth2 cookie Job remains (not a copy).
 
-**README:** [To Do #1](../README.md)
+**README:** [To Do #1](../README.md) complete 2026-12-19.
 
 ---
 
@@ -16,7 +16,7 @@ Three copies exist, all the same idea (read Secret in namespace A, `kubectl appl
 |--------|-------------|--------|
 | `keycloak-db-app` (`keycloak-cnpg`) | `keycloak` | Reflector dest `reflects` ([`KEYCLOAK.md`](KEYCLOAK.md)) |
 | `acruet-db-app` (`acruet-cnpg`) | `acruet` | Reflector dest `reflects` |
-| `openvpn-oidc-client` (`keycloak`) | `openvpn` | Bootstrap Job + CronJob every 15m |
+| `openvpn-oidc-client` (`keycloak`) | `openvpn` | Reflector dest `reflects` |
 
 Reflector watches annotated Secrets/ConfigMaps and copies `data` into mirrors. That matches the To Do. **ExternalSecrets / ESO** is a different product (external APIs, ClusterSecretStore). Out of scope.
 
@@ -90,7 +90,7 @@ reflector.v1.k8s.emberstack.com/reflection-allowed: "true"
 reflector.v1.k8s.emberstack.com/reflection-allowed-namespaces: "keycloak"  # acruet for acruet-db
 ```
 
-`openvpn-oidc-client` is already a Git/SOPS Secret in `keycloak` — put the allowed annotations on **metadata** (plaintext; do not rotate the encrypted payload).
+`openvpn-oidc-client` is a Git/SOPS Secret in `keycloak`. Allowed annotations are a **kustomize patch** (`keycloak/base/patches/openvpn-oidc-reflect.yaml`) so the SOPS MAC is untouched. Do not edit the encrypted file’s metadata.
 
 ---
 
@@ -115,8 +115,8 @@ Each row is merge → Flux reconcile → verify, one change at a time.
 | **1** | This plan; README To Do **#1** points here | Docs only — merged |
 | **2** | Vendor chart **10.0.81** into `iac/kustomize/reflector/`, overlay, Flux `Kustomization` `reflector` | Merged — 1/1 Running |
 | **3** | Keycloak: CNPG `inheritedMetadata` + dest stub in `keycloak`; remove `db-credentials-sync.yaml`; `dependsOn: reflector`; update [`KEYCLOAK.md`](KEYCLOAK.md) | Merged — dest `reflected-version`; CronJob gone; Keycloak Ready |
-| **4 (this)** | a-cruet: same for `acruet-db-app` | Dest has `reflected-version`; no `acruet-db-credentials-sync`; user + admin Deployments Ready |
-| **5** | OpenVPN: annotate SOPS `openvpn-oidc-client`; dest stub in `openvpn`; drop OIDC CronJob + OIDC copy from bootstrap; keep tls-crypt/cookie Job | Dest has `reflected-version`; no `openvpn-oidc-secret-sync`; oauth2 sidecar Ready |
+| **4** | a-cruet: same for `acruet-db-app` | Merged — dest `reflected-version`; CronJob gone; user + admin Ready |
+| **5 (this)** | OpenVPN: kustomize patch on SOPS `openvpn-oidc-client`; dest stub in `openvpn`; drop OIDC CronJob + OIDC copy from bootstrap; keep tls-crypt/cookie Job | Dest has `reflected-version`; no `openvpn-oidc-secret-sync`; oauth2 sidecar Ready |
 
 Vendor command (record digest in comments):
 
@@ -142,7 +142,7 @@ helm template reflector \
 | CNPG `inheritedMetadata` would auto-copy superuser | Never set `reflection-auto-*` on the Cluster; allowed-namespaces is only the app ns |
 | Flux stub Secret wipes `data` on apply | Stub has **no `data`/`stringData`**; Reflector writes `data`. Verify dest keys still present right after reconcile |
 | Reflector down ⇒ stale dest | Same class of failure as a missed CronJob tick; `dependsOn: reflector` on consumers after migrate |
-| OpenVPN bootstrap still copies OIDC | PR 5 must drop that copy or it will fight Reflector on the dest object |
+| OpenVPN bootstrap still copies OIDC | PR 5 dropped that copy and the keycloak read Role; Job only writes tls-crypt / cookie |
 
 ---
 
@@ -153,5 +153,7 @@ kubectl -n reflector get deploy,pods
 # PR 3:
 kubectl -n keycloak get secret keycloak-db-app -o jsonpath='{.metadata.annotations}{"\n"}'
 kubectl -n keycloak get cronjob
-# PR 4 / 5: same for acruet-db-app / openvpn-oidc-client
+# PR 5:
+kubectl -n openvpn get secret openvpn-oidc-client -o jsonpath='{.metadata.annotations}{"\n"}'
+kubectl -n openvpn get cronjob
 ```

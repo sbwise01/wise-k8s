@@ -174,7 +174,7 @@ Do **not** git an `A` to `154.36.227.126` (or whatever WAN is this week).
 
 **Not checked in.** Assemble locally / 1Password. Dummy `auth-user-pass` + `setenv IV_SSO webauth` are required by [openvpn-auth-oauth2](https://github.com/jkroepke/openvpn-auth-oauth2/wiki/OpenVPN%20Username); the client must support webauth (OpenVPN 2.6+). Split-tunnel routes are **pushed by the server**.
 
-tls-crypt is generated once in-cluster (`openvpn-tls-crypt`, key `tls-crypt.key`) until README To Do **#3** allows SOPS from the agent. After first reconcile:
+tls-crypt is generated once in-cluster (`openvpn-tls-crypt`, key `tls-crypt.key`) until README To Do **#2** allows SOPS from the agent. The OIDC client secret is Reflector-mirrored from `keycloak` (`openvpn-oidc-client`). After first reconcile:
 
 ```bash
 kubectl -n openvpn get secret openvpn-tls-crypt -o jsonpath='{.data.tls-crypt\.key}' | base64 -d

@@ -13,3 +13,4 @@ spec:
   dependsOn:
     - name: kgateway
     - name: keycloak
+    - name: reflector

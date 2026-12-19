@@ -16,6 +16,9 @@ resources:
   - secrets/keycloak-admin.yaml
   - secrets/keycloak-smtp.yaml
 
+patches:
+  - path: patches/openvpn-oidc-reflect.yaml
+
 replacements:
   - source:
       kind: Secret

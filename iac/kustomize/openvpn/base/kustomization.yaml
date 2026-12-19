@@ -6,6 +6,7 @@ resources:
   - certificate.yaml
   - configmap-server.yaml
   - configmap-oauth2.yaml
+  - oidc-client-mirror.yaml
   - secrets-bootstrap.yaml
   - deployment.yaml
   - service-auth.yaml
