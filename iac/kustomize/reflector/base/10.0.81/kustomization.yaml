@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Vendored from the official Helm chart (not installed via HelmRelease):
+#   oci://ghcr.io/emberstack/helm-charts/reflector:10.0.81
+# Chart digest at vendor time:
+#   sha256:f6b8ea4ab9454d15232141c47167dfbad81de976563eaf4a611a8360c96741d6
+#
+# Controller image (chart appVersion / image.tag), linux/amd64:
+#   docker.io/emberstack/kubernetes-reflector:10.0.81
+#   sha256:39badf85bb14e7977913e914556cf0b7aab80d4c685f4f272c0ee7b64f41b4c4
+#
+# Re-vendor / bump:
+#   mkdir -p base/<ver>/source
+#   helm template reflector \
+#     oci://ghcr.io/emberstack/helm-charts/reflector \
+#     --version <ver> \
+#     --namespace reflector \
+#     --set resources.requests.cpu=25m \
+#     --set resources.requests.memory=64Mi \
+#     --set resources.limits.memory=128Mi \
+#     > base/<ver>/source/reflector.yaml
+#   Pin the linux/amd64 image digest below. Point overlays at the new base/<ver>.
+#
+# Rollout: docs/REFLECTOR_ROLLOUT.md (PR 2).
+
+namespace: reflector
+
+resources:
+  - namespace.yaml
+  - source/reflector.yaml
+
+images:
+  - name: docker.io/emberstack/kubernetes-reflector
+    digest: sha256:39badf85bb14e7977913e914556cf0b7aab80d4c685f4f272c0ee7b64f41b4c4

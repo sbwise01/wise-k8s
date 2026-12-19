@@ -23,6 +23,7 @@ resources:
   - plex.yaml
   - plex-cnpg.yaml
   - pod-identity-webhook.yaml
+  - reflector.yaml
   - rook.yaml
   - route53-ddns.yaml
   - dockerhub-image-retention.yaml
